@@ -23,8 +23,6 @@ use crate::config::Config;
 use crate::domain::SyncState;
 use crate::ipc::read_state;
 
-/// A signed-out CLI only recovers after a person logs in, so there is no point in asking often.
-const AUTH_EXPIRED_WAIT: Duration = Duration::from_secs(600);
 const MAX_JITTER_SECS: u64 = 15;
 /// Longest wait while every provider keeps failing, such as without internet or memory.
 const MAX_FAILURE_WAIT: Duration = Duration::from_secs(600);
@@ -63,6 +61,10 @@ async fn run() -> Result<ExitCode, String> {
         _ => {}
     }
 
+    // These two answer for the service, so they must see what systemd gives it
+    if matches!(command.as_deref(), Some("doctor" | "pair")) {
+        config::load_service_env();
+    }
     let cfg = Config::from_env()?;
     match command.as_deref() {
         None => serve(cfg).await.map(|()| ExitCode::SUCCESS),
@@ -80,7 +82,7 @@ async fn run() -> Result<ExitCode, String> {
         }),
         Some("pair") => {
             let token = load_or_create_token(&cfg.token_path).map_err(|e| e.to_string())?;
-            cli::pair(args.next(), &token).await?;
+            cli::pair(args.next(), &token, cfg.bind_addr.port()).await?;
             Ok(ExitCode::SUCCESS)
         }
         Some(other) => Err(format!("comando desconhecido: {other}\n\n{}", cli::HELP)),
@@ -123,14 +125,13 @@ async fn poll_forever(collector: Collector, state: Arc<ApiState>, interval: Dura
     loop {
         let previous = state.latest.read().await.clone();
         let updated = collector.collect(Some(&previous), manual).await;
-        let sync_state = updated.snapshot.sync_state;
-        failures = if sync_state == SyncState::Offline { failures + 1 } else { 0 };
+        failures = failures_in_a_row(failures, updated.snapshot.sync_state);
         *state.latest.write().await = updated;
         state.finish_collection();
 
         let jitter = Duration::from_secs(rand::rng().random_range(0..=MAX_JITTER_SECS));
         manual = tokio::select! {
-            _ = tokio::time::sleep(next_wait(sync_state, failures, interval) + jitter) => false,
+            _ = tokio::time::sleep(next_wait(failures, interval) + jitter) => false,
             _ = state.refresh_notify.notified() => {
                 info!("manual refresh requested via API");
                 true
@@ -139,11 +140,17 @@ async fn poll_forever(collector: Collector, state: Arc<ApiState>, interval: Dura
     }
 }
 
-/// Doubles the interval on every failure in a row, so a machine in trouble is not made worse.
-fn next_wait(sync_state: SyncState, failures: u32, interval: Duration) -> Duration {
-    if sync_state == SyncState::AuthExpired {
-        return AUTH_EXPIRED_WAIT.max(interval);
+/// A missing login does not count: whoever just signed in is looking at the screen.
+fn failures_in_a_row(so_far: u32, sync_state: SyncState) -> u32 {
+    if sync_state == SyncState::Offline {
+        so_far + 1
+    } else {
+        0
     }
+}
+
+/// Doubles the interval on every failure in a row, so a machine in trouble is not made worse.
+fn next_wait(failures: u32, interval: Duration) -> Duration {
     let factor = 1 << failures.min(8);
     (interval * factor).min(MAX_FAILURE_WAIT.max(interval))
 }
@@ -155,10 +162,15 @@ mod tests {
     #[test]
     fn waits_longer_while_everything_fails() {
         let interval = Duration::from_secs(120);
-        let secs = |state, failures| next_wait(state, failures, interval).as_secs();
-        assert_eq!(secs(SyncState::Fresh, 0), 120);
-        assert_eq!([1, 2, 3, 50].map(|n| secs(SyncState::Offline, n)), [240, 480, 600, 600]);
-        assert_eq!(secs(SyncState::AuthExpired, 0), 600);
-        assert_eq!(next_wait(SyncState::Offline, 5, Duration::from_secs(1_800)).as_secs(), 1_800);
+        let secs = |failures| next_wait(failures, interval).as_secs();
+        assert_eq!([0, 1, 2, 3, 50].map(secs), [120, 240, 480, 600, 600]);
+        assert_eq!(next_wait(5, Duration::from_secs(1_800)).as_secs(), 1_800);
+    }
+
+    #[test]
+    fn a_missing_login_does_not_slow_the_next_reads() {
+        assert_eq!(failures_in_a_row(3, SyncState::Offline), 4);
+        assert_eq!(failures_in_a_row(3, SyncState::AuthExpired), 0);
+        assert_eq!(failures_in_a_row(3, SyncState::Fresh), 0);
     }
 }

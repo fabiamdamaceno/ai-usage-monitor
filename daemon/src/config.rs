@@ -81,10 +81,53 @@ impl Config {
     }
 }
 
+/// Loads the files the systemd unit reads, in the same order, so commands typed in a terminal
+/// check the same CLIs and the same server as the running service.
+pub fn load_service_env() {
+    let Some(home) = env_path("HOME") else { return };
+    for name in ["daemon.env", "daemon.local.env"] {
+        let path = home.join(".config/ai-usage-monitor").join(name);
+        for (key, value) in parse_env(&std::fs::read_to_string(path).unwrap_or_default()) {
+            std::env::set_var(key, value);
+        }
+    }
+}
+
+fn parse_env(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with(['#', ';']))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.trim(), unquote(value.trim())))
+        .filter(|(key, _)| !key.is_empty())
+        .collect()
+}
+
+fn unquote(value: &str) -> &str {
+    ['"', '\'']
+        .iter()
+        .find_map(|q| value.strip_prefix(*q)?.strip_suffix(*q))
+        .unwrap_or(value)
+}
+
 fn env_text(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {
     env_text(name).map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_env_files_like_systemd() {
+        let text = "# comment\n\nPATH=/a b:/c\nCODEX_BIN=\"/opt/my codex\"\n URL = https://x.ts.net?a=b \nbroken\n";
+        assert_eq!(
+            parse_env(text),
+            [("PATH", "/a b:/c"), ("CODEX_BIN", "/opt/my codex"), ("URL", "https://x.ts.net?a=b")]
+        );
+    }
 }

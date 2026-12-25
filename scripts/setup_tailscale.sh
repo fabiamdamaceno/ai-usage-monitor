@@ -41,8 +41,7 @@ echo "==> Publicando com HTTPS na sua rede privada"
 sudo tailscale serve --bg --https="$PORT" "$TARGET"
 tailscale serve status
 
-SUFFIX=""
-if [[ "$PORT" != 443 ]]; then SUFFIX=" https://NOME-DESTA-MAQUINA.sua-rede.ts.net:$PORT"; fi
 echo
-echo "Falta o celular: instale o Tailscale nele, entre na mesma conta e rode aqui:"
-echo "  ~/.local/bin/ai-usage-daemon pair$SUFFIX"
+echo "Falta o celular: instale o Tailscale nele e entre na mesma conta."
+echo "Depois, com o app já instalado, abra um terminal seu (não pela IA: o QR code contém a senha de acesso) e rode:"
+echo "  ~/.local/bin/ai-usage-daemon pair"

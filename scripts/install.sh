@@ -81,7 +81,6 @@ if [[ "$DESKTOP" == auto ]] && command -v cinnamon >/dev/null; then
   install -Dm755 "$ROOT/desktop-cinnamon/window/ai_usage_window.py" "$HOME/.local/bin/ai-usage-window"
   mkdir -p "$HOME/.local/share/cinnamon/applets"
   ln -sfn "$ROOT/desktop-cinnamon/applet/ai-usage-monitor@local" "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local"
-  echo "    Ative em: Configurações do Sistema → Applets → AI Usage Monitor"
 elif [[ "$DESKTOP" == auto ]]; then
   echo "==> Este computador não usa o Cinnamon, então não há applet para a barra."
   echo "    O serviço funciona normalmente e atende o celular e o relógio."
@@ -95,8 +94,15 @@ done
 curl -fsS -m 2 http://127.0.0.1:8787/v1/health >/dev/null || die "o serviço não respondeu. Veja: journalctl --user -u ai-usage-daemon -n 30"
 env "${ENV_VARS[@]}" "$HOME/.local/bin/ai-usage-daemon" doctor || true
 
-if [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
+if [[ -L "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local" && "$DESKTOP" == auto ]]; then
   echo
-  echo "Para o serviço rodar mesmo sem ninguém logado (necessário no Raspberry Pi):"
+  echo "Pronto. Para ver na barra: Configurações do Sistema → Applets → AI Usage Monitor → +"
+  echo "Para abrir em uma janela: ~/.local/bin/ai-usage-window"
+fi
+
+# Num PC o serviço acompanha a sessão; só um servidor precisa dele sem ninguém logado
+if [[ "$DESKTOP" == no && "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
+  echo
+  echo "Falta um passo: para o serviço rodar mesmo sem ninguém logado, use"
   echo "  sudo loginctl enable-linger $USER"
 fi

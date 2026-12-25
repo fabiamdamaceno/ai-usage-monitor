@@ -1,6 +1,8 @@
 //! `doctor` and `pair`: the commands a person (or their AI assistant) runs during setup.
 
+use std::net::SocketAddr;
 use std::process::Stdio;
+use std::time::Duration;
 
 use qrcode::render::unicode::Dense1x2;
 use qrcode::QrCode;
@@ -26,6 +28,11 @@ pub async fn doctor(cfg: &Config) -> bool {
     println!("API local     {}", cfg.bind_addr);
     println!("Estado        {}", cfg.state_path.display());
     println!("Histórico     {}", cfg.db_path.display());
+    if service_is_running(cfg.bind_addr).await {
+        println!("[ok]    Serviço em execução");
+    } else {
+        println!("[erro]  Serviço parado. Rode: systemctl --user restart ai-usage-daemon");
+    }
 
     if let Some(client) = &cfg.upstream {
         return match client.fetch().await {
@@ -74,13 +81,19 @@ pub async fn doctor(cfg: &Config) -> bool {
     any_ok
 }
 
+async fn service_is_running(addr: SocketAddr) -> bool {
+    let connect = tokio::net::TcpStream::connect(addr);
+    matches!(tokio::time::timeout(Duration::from_secs(2), connect).await, Ok(Ok(_)))
+}
+
 /// Shows a QR code that opens the phone app with URL and token already filled in.
-pub async fn pair(url: Option<String>, token: &str) -> Result<(), String> {
+pub async fn pair(url: Option<String>, token: &str, port: u16) -> Result<(), String> {
     let url = match url {
         Some(u) => u,
-        None => tailscale_url()
-            .await
-            .ok_or("não achei a URL do Tailscale; informe-a: ai-usage-daemon pair https://...")?,
+        None => published_url(&tailscale_serve_config().await, port).ok_or(
+            "este serviço ainda não está publicado no Tailscale. Rode scripts/setup_tailscale.sh \
+             na pasta do projeto ou informe o endereço: ai-usage-daemon pair https://...",
+        )?,
     };
     if !url.starts_with("https://") {
         return Err("a URL precisa começar com https://".into());
@@ -109,16 +122,26 @@ fn encode(raw: &str) -> String {
         .collect()
 }
 
-async fn tailscale_url() -> Option<String> {
+async fn tailscale_serve_config() -> serde_json::Value {
     let out = Command::new("tailscale")
-        .args(["status", "--json"])
+        .args(["serve", "status", "--json"])
         .stderr(Stdio::null())
         .output()
-        .await
-        .ok()?;
-    let status: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    let name = status["Self"]["DNSName"].as_str()?.trim_end_matches('.');
-    (!name.is_empty()).then(|| format!("https://{name}"))
+        .await;
+    out.ok()
+        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
+        .unwrap_or_default()
+}
+
+/// The address whose root leads to this service. Another program may own the default port, and
+/// the phone would send the access token to it.
+fn published_url(serve: &serde_json::Value, port: u16) -> Option<String> {
+    let targets = [format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}")];
+    serve["Web"].as_object()?.iter().find_map(|(host, site)| {
+        let proxy = site["Handlers"]["/"]["Proxy"].as_str()?.trim_end_matches('/');
+        let ours = targets.iter().any(|t| t == proxy);
+        ours.then(|| format!("https://{}", host.strip_suffix(":443").unwrap_or(host)))
+    })
 }
 
 #[cfg(test)]
@@ -131,5 +154,22 @@ mod tests {
             setup_link("https://pi.example.ts.net:8443", "ab12"),
             "aiusage://setup?url=https%3A%2F%2Fpi.example.ts.net%3A8443&token=ab12"
         );
+    }
+
+    #[test]
+    fn pairs_only_with_the_address_that_leads_to_this_service() {
+        let root = |target: &str| serde_json::json!({ "Handlers": { "/": { "Proxy": target } } });
+        let other = root("http://127.0.0.1:3000");
+        let ours = root("http://127.0.0.1:8787");
+
+        let both = serde_json::json!({ "Web": { "pc.x.ts.net:443": other, "pc.x.ts.net:8443": ours } });
+        assert_eq!(published_url(&both, 8787).as_deref(), Some("https://pc.x.ts.net:8443"));
+
+        let default_port = serde_json::json!({ "Web": { "pc.x.ts.net:443": ours } });
+        assert_eq!(published_url(&default_port, 8787).as_deref(), Some("https://pc.x.ts.net"));
+
+        let only_other = serde_json::json!({ "Web": { "pc.x.ts.net:443": other } });
+        assert_eq!(published_url(&only_other, 8787), None);
+        assert_eq!(published_url(&serde_json::Value::Null, 8787), None);
     }
 }
