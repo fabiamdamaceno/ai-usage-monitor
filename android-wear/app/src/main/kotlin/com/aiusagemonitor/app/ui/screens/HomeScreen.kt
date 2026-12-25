@@ -158,10 +158,10 @@ fun HomeScreen(
         // Only show banner if stale / offline / 401 / exhausted
         if (stale) {
             val msg = when (state) {
-                SyncState.AUTH_EXPIRED -> "⊘ Acesso recusado — confira a senha em Ajustes ou o login das CLIs"
-                else -> "⊘ Offline/defasado (${PaceEngine.formatAge(ageSecs)}) — último dado salvo"
+                SyncState.AUTH_EXPIRED -> "⊘ Acesso recusado. Último dado de ${PaceEngine.formatAge(ageSecs)}"
+                else -> "⊘ Sem dados novos. Último de ${PaceEngine.formatAge(ageSecs)}"
             }
-            StatusBanner(msg, palette.stale, palette.textSecondary, palette)
+            StatusBanner(listOfNotNull(msg, snap?.errorMessage).joinToString("\n"), palette.stale, palette.textSecondary, palette)
         } else {
             val exh = providers.firstOrNull { !it.stale && it.bindingWindow?.paceStatus == PaceStatus.EXHAUSTED }
             if (exh != null && exh.bindingWindow != null) {
@@ -173,6 +173,8 @@ fun HomeScreen(
                     palette = palette,
                 )
             }
+            // One provider may fail while the others are fine; say which and why
+            snap?.errorMessage?.let { StatusBanner("⊘ $it", palette.stale, palette.textSecondary, palette) }
         }
 
         // Minimal Provider Cards (Codex, Gemini, Claude)
@@ -258,11 +260,7 @@ private fun ProviderMinimalCard(
                 }
             }
 
-            val wins = listOfNotNull(
-                prov.window5h?.let { "5h" to it },
-                prov.window7d?.let { "7d" to it },
-            )
-            for ((lbl, win) in wins) {
+            for (win in prov.primaryBucketWindows) {
                 val secsLeft = PaceEngine.liveSecondsUntilReset(win, now)
                 val timeRemPct = PaceEngine.liveTimeRemainingPercent(win, now)
                 val wColor = palette.colorFor(win.paceStatus, stale)
@@ -274,7 +272,7 @@ private fun ProviderMinimalCard(
                     ) {
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = lbl,
+                                text = win.id,
                                 color = palette.textSecondary,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 13.sp,

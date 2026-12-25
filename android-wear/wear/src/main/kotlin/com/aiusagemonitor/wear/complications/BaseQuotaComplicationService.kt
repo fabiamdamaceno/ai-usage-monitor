@@ -70,7 +70,7 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
         val samplePct = when (targetKind) {
             ProviderKind.CODEX -> 56f
             ProviderKind.GEMINI -> 41f
-            ProviderKind.CLAUDE -> 78f
+            ProviderKind.CLAUDE, ProviderKind.UNKNOWN -> 78f
         }
         val sampleReset = now + if (targetWindowId == "7d") 579_000L else 8_100L
         return buildData(
@@ -96,7 +96,8 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
 
         val pct = win?.remainingPercent?.toFloat()?.coerceIn(0f, 100f)
         val resetsAt = win?.resetsAt ?: (now + 3600L)
-        val status = win?.paceStatus ?: PaceStatus.UNKNOWN
+        // Keeps the real 5h number, but not in green while a spent week makes it unusable
+        val status = if (prov?.isWeeklyExhausted == true) PaceStatus.EXHAUSTED else win?.paceStatus ?: PaceStatus.UNKNOWN
 
         return buildData(
             type = request.complicationType,

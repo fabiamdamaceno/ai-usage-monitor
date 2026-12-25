@@ -30,6 +30,9 @@ enum class ProviderKind {
     CODEX,
     GEMINI,
     CLAUDE,
+
+    /** A provider added by a newer server: shown with its own name and a neutral icon. */
+    UNKNOWN,
 }
 
 @Serializable
@@ -71,7 +74,8 @@ data class ProviderQuotaSnapshot(
             return when {
                 "codex" in k || "openai" in k -> ProviderKind.CODEX
                 "gemini" in k || "antigravity" in k -> ProviderKind.GEMINI
-                else -> ProviderKind.CLAUDE
+                "claude" in k || "anthropic" in k -> ProviderKind.CLAUDE
+                else -> ProviderKind.UNKNOWN
             }
         }
 
@@ -80,16 +84,18 @@ data class ProviderQuotaSnapshot(
             ProviderKind.CODEX -> "Codex"
             ProviderKind.GEMINI -> "Gemini"
             ProviderKind.CLAUDE -> "Claude"
+            ProviderKind.UNKNOWN -> displayName.ifBlank { id }
         }
 
     val primaryBucketWindows: List<QuotaWindow>
         get() = buckets.firstOrNull()?.windows.orEmpty()
 
+    // Looked up by name only: a lone weekly quota must never be shown as the 5h one
     val window5h: QuotaWindow?
-        get() = primaryBucketWindows.firstOrNull { it.id == "5h" } ?: primaryBucketWindows.firstOrNull()
+        get() = primaryBucketWindows.firstOrNull { it.id == "5h" }
 
     val window7d: QuotaWindow?
-        get() = primaryBucketWindows.firstOrNull { it.id == "7d" } ?: primaryBucketWindows.getOrNull(1)
+        get() = primaryBucketWindows.firstOrNull { it.id == "7d" }
 
     /** A spent weekly quota blocks the provider even while the 5h window shows plenty left. */
     val isWeeklyExhausted: Boolean
@@ -104,7 +110,7 @@ data class ProviderQuotaSnapshot(
         get() = (if (isWeeklyExhausted) window5h else window7d)?.takeIf { it.id != headlineWindow?.id }
 
     val bindingWindow: QuotaWindow?
-        get() = primaryBucketWindows.firstOrNull { it.isBinding } ?: window5h ?: window7d
+        get() = primaryBucketWindows.firstOrNull { it.isBinding } ?: primaryBucketWindows.firstOrNull()
 }
 
 @Serializable
@@ -124,7 +130,7 @@ data class QuotaWindow(
     val secondsUntilReset: Long,
     val timeRemainingPercent: Double,
     val paceDeltaPercent: Double,
-    val paceStatus: PaceStatus,
+    val paceStatus: PaceStatus = PaceStatus.UNKNOWN,
     val isBinding: Boolean = false,
 )
 

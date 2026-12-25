@@ -32,6 +32,21 @@ class AppPrefs(context: Context) {
         get() = prefs.getInt("auto_sync_interval_mins", 2)
         set(value) = prefs.edit().putInt("auto_sync_interval_mins", value.coerceIn(1, 60)).apply()
 
+    /** Background reads that failed since the last success; spaces out the next ones. */
+    var syncFailures: Int
+        get() = prefs.getInt("sync_failures", 0)
+        set(value) = prefs.edit().putInt("sync_failures", value).apply()
+
+    /** Whether a watch with this app was reachable the last time a reading was sent. */
+    var hasWatch: Boolean
+        get() = prefs.getBoolean("has_watch", false)
+        set(value) = prefs.edit().putBoolean("has_watch", value).apply()
+
+    /** What the watch last received and when, so an unchanged reading does not wake it again. */
+    var lastWatchPush: Pair<Int, Long>
+        get() = prefs.getInt("watch_push_digest", 0) to prefs.getLong("watch_push_at", 0L)
+        set(value) = prefs.edit().putInt("watch_push_digest", value.first).putLong("watch_push_at", value.second).apply()
+
     // Focused notification preferences (zero spam by default)
     var notifyOnReset: Boolean
         get() = prefs.getBoolean("notify_on_reset", true)

@@ -32,7 +32,6 @@ import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.app.ui.theme.colorFor
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.model.ClientStatePayload
-import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.SyncState
 import kotlin.math.roundToInt
 
@@ -51,16 +50,13 @@ fun TrendScreen(
     val state = if (snap != null) PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now) else SyncState.UNCONFIGURED
     val providers = snap?.providers.orEmpty()
 
-    var selectedKind by remember { mutableStateOf(ProviderKind.CODEX) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
     var selectedWinId by remember { mutableStateOf("5h") }
 
-    val activeProv = providers.firstOrNull { it.kind == selectedKind } ?: providers.firstOrNull()
+    val activeProv = providers.firstOrNull { it.id == selectedId } ?: providers.firstOrNull()
     val stale = PaceEngine.isStale(state) || activeProv?.stale == true
-    val activeWin = if (selectedWinId == "7d") {
-        activeProv?.window7d ?: activeProv?.window5h
-    } else {
-        activeProv?.window5h ?: activeProv?.window7d
-    }
+    val windows = activeProv?.primaryBucketWindows.orEmpty()
+    val activeWin = windows.firstOrNull { it.id == selectedWinId } ?: windows.firstOrNull()
 
     Column(
         modifier = Modifier
@@ -103,13 +99,13 @@ fun TrendScreen(
             for (p in providers) {
                 FilterChipButton(
                     label = p.shortName,
-                    selected = p.kind == activeProv.kind,
+                    selected = p.id == activeProv.id,
                     palette = palette,
-                    onClick = { selectedKind = p.kind },
+                    onClick = { selectedId = p.id },
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            for (wid in listOf("5h", "7d")) {
+            for (wid in windows.map { it.id }) {
                 FilterChipButton(
                     label = wid,
                     selected = activeWin.id == wid,

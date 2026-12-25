@@ -59,6 +59,10 @@ fun ProviderIcon(
                     cap = StrokeCap.Round,
                 )
             }
+            ProviderKind.UNKNOWN -> {
+                drawCircle(color = color, radius = 7f * s, center = Offset(10f * s, 10f * s), style = Stroke(width = 1.8f * s))
+                drawCircle(color = color, radius = 1.8f * s, center = Offset(10f * s, 10f * s))
+            }
             ProviderKind.GEMINI -> {
                 val star = Path().apply {
                     moveTo(10f * s, 1.8f * s)
@@ -137,6 +141,11 @@ object ProviderIconBitmapRenderer {
                 }
                 c.drawPath(prompt, stroke)
                 c.drawLine(10.8f * s, 12.2f * s, 13.4f * s, 12.2f * s, stroke)
+            }
+            ProviderKind.UNKNOWN -> {
+                stroke.strokeWidth = 1.8f * s
+                c.drawCircle(10f * s, 10f * s, 7f * s, stroke)
+                c.drawCircle(10f * s, 10f * s, 1.8f * s, fill)
             }
             ProviderKind.GEMINI -> {
                 val star = AndroidPath().apply {

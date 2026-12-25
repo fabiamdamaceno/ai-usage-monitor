@@ -25,7 +25,7 @@ class QuotaSyncWorker(
         val triggerRemote = inputData.getBoolean(KEY_TRIGGER_REMOTE, false)
         val payload = repo.syncFromDaemon(triggerRemoteRefresh = triggerRemote)
         AiUsageGlanceWidget().updateAll(applicationContext)
-        WearSyncBridge.pushSnapshotToWatch(applicationContext, payload)
+        WearSyncBridge.pushSnapshotToWatch(applicationContext, payload, onlyIfChanged = !triggerRemote)
         AutoSyncScheduler.scheduleNext(applicationContext)
         return Result.success()
     }

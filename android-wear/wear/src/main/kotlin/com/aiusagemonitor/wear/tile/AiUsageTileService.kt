@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 class AiUsageTileService : TileService() {
 
     private companion object {
-        const val RES_VERSION = "4"
+        const val RES_VERSION = "5"
         const val REFRESH_MS = 15 * 60 * 1000L
         const val DESIGN_SIZE = 438f
         const val BAR_WIDTH = 294f
@@ -112,10 +112,8 @@ class AiUsageTileService : TileService() {
     }
 
     private fun band(prov: ProviderQuotaSnapshot, now: Long, stale: Boolean, scale: Scale): LayoutElement {
-        val w5 = prov.window5h
-        val w7 = prov.window7d?.takeIf { it.id != w5?.id }
-        val main = (if (prov.isWeeklyExhausted) w7 else w5) ?: prov.bindingWindow ?: return Spacer.Builder().build()
-        val other = if (main === w7) w5 else w7
+        val main = prov.headlineWindow ?: return Spacer.Builder().build()
+        val other = prov.secondaryWindow
         val mainColor = statusColorArgb(main.paceStatus, stale)
         val reset = PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
 

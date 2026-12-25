@@ -10,4 +10,5 @@ val ProviderKind.iconRes: Int
         ProviderKind.CODEX -> R.drawable.ic_provider_codex
         ProviderKind.GEMINI -> R.drawable.ic_provider_gemini
         ProviderKind.CLAUDE -> R.drawable.ic_provider_claude
+        ProviderKind.UNKNOWN -> R.drawable.ic_provider_unknown
     }

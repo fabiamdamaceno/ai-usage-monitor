@@ -227,15 +227,13 @@ private fun ProviderBand(
     stale: Boolean,
     scale: DesignScale,
 ) {
-    val w5 = prov.window5h ?: prov.bindingWindow ?: return
-    val w7 = prov.window7d?.takeIf { it.id != w5.id }
-    // A spent week blocks the provider, so open on it instead of a green 5h that cannot be used
-    var showWeekly by remember(prov.isWeeklyExhausted) { mutableStateOf(prov.isWeeklyExhausted) }
+    val headline = prov.headlineWindow ?: return
+    val secondary = prov.secondaryWindow
+    var swapped by remember(headline.id) { mutableStateOf(false) }
 
     // The whole band follows the selected window; the other one moves to the small line
-    val weekly = showWeekly && w7 != null
-    val main = if (weekly) w7!! else w5
-    val other = if (weekly) w5 else w7
+    val main = secondary?.takeIf { swapped } ?: headline
+    val other = if (main === headline) secondary else headline
     val mainColor = paceColor(main.paceStatus, stale)
     val mainPct = main.remainingPercent.roundToInt()
     val otherPct = other?.remainingPercent?.roundToInt()
@@ -247,7 +245,7 @@ private fun ProviderBand(
         modifier = Modifier
             .fillMaxWidth()
             .height(scale.dp(ROW_PITCH))
-            .clickable(enabled = w7 != null, onClickLabel = "Alternar entre 5h e 7 dias") { showWeekly = !showWeekly }
+            .clickable(enabled = secondary != null, onClickLabel = "Alternar entre 5h e 7 dias") { swapped = !swapped }
             .padding(horizontal = scale.dp(SIDE_INSET)),
     ) {
         Spacer(Modifier.height(scale.dp(3f)))

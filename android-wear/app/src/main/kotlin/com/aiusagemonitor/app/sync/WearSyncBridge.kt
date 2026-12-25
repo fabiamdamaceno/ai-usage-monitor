@@ -1,7 +1,7 @@
 package com.aiusagemonitor.app.sync
 
 import android.content.Context
-import android.os.SystemClock
+import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.network.DaemonApiClient
 import com.aiusagemonitor.shared.sync.WearPaths
@@ -16,28 +16,30 @@ import kotlinx.coroutines.tasks.await
  * Fails silently when no watch is paired/connected so phone UX is never blocked.
  */
 object WearSyncBridge {
-    /** Unchanged readings are re-sent at this interval, well before the watch would show them as stale. */
-    private const val KEEP_ALIVE_MS = 5 * 60_000L
-
-    @Volatile private var lastPushed: Pair<Int, Long>? = null
+    /** Unchanged readings are re-sent at this interval, just before the watch would show them as stale. */
+    private const val KEEP_ALIVE_MS = 7 * 60_000L
 
     /**
      * Each push wakes the watch and redraws every complication and the tile, so background syncs
      * (`onlyIfChanged`) skip readings the watch already has.
      */
     suspend fun pushSnapshotToWatch(context: Context, payload: ClientStatePayload, onlyIfChanged: Boolean = false) {
+        val prefs = AppPrefs(context)
         val digest = visibleDigest(payload)
-        val nowMs = SystemClock.elapsedRealtime()
-        val last = lastPushed
-        if (onlyIfChanged && last != null && last.first == digest && nowMs - last.second < KEEP_ALIVE_MS) return
+        val now = System.currentTimeMillis()
+        val (lastDigest, lastAt) = prefs.lastWatchPush
+        // A clock set back would make the last push look like the future: send again
+        if (onlyIfChanged && lastDigest == digest && now - lastAt in 0 until KEEP_ALIVE_MS) return
         runCatching {
-            val encoded = DaemonApiClient().encodePayload(payload)
+            prefs.hasWatch = Wearable.getNodeClient(context).connectedNodes.await().isNotEmpty()
+            // The chart series are most of the payload and the watch does not draw them
+            val forWatch = payload.copy(sparkline5h = emptyList(), daily7d = emptyList(), cycleSeries = emptyMap())
             val req = PutDataMapRequest.create(WearPaths.SNAPSHOT).apply {
-                dataMap.putString(WearPaths.KEY_PAYLOAD_JSON, encoded)
-                dataMap.putLong(WearPaths.KEY_PUSHED_AT, System.currentTimeMillis())
+                dataMap.putString(WearPaths.KEY_PAYLOAD_JSON, DaemonApiClient().encodePayload(forWatch))
+                dataMap.putLong(WearPaths.KEY_PUSHED_AT, now)
             }.asPutDataRequest().setUrgent()
             Wearable.getDataClient(context).putDataItem(req).await()
-            lastPushed = digest to nowMs
+            prefs.lastWatchPush = digest to now
         }
     }
 

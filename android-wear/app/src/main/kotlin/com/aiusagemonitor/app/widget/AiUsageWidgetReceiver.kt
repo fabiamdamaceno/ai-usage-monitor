@@ -16,6 +16,12 @@ class AiUsageWidgetReceiver : GlanceAppWidgetReceiver() {
         AutoSyncScheduler.scheduleNext(context.applicationContext)
     }
 
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        // Without a widget there may be nothing left to refresh between the worker's runs
+        AutoSyncScheduler.scheduleNext(context.applicationContext)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         AutoSyncScheduler.scheduleNext(context.applicationContext)

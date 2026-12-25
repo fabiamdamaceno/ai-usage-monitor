@@ -66,33 +66,23 @@ class SnapshotRepository(
         val previous = loadCached()
         return when (val res = api.fetchSnapshot(url, token)) {
             is ApiResult.Ok -> {
+                prefs.syncFailures = 0
                 saveCached(res.data)
                 QuotaNotifier.evaluateAndNotify(context, previous, res.data)
                 res.data
             }
-            is ApiResult.AuthError -> {
-                val base = previous ?: ClientStatePayload(QuotaSnapshot(fetchedAt = now))
-                val updated = base.copy(
-                    snapshot = base.snapshot.copy(
-                        syncState = SyncState.AUTH_EXPIRED,
-                        errorMessage = res.message,
-                    )
-                )
-                saveCached(updated)
-                updated
-            }
-            is ApiResult.NetworkError -> {
-                val base = previous ?: ClientStatePayload(QuotaSnapshot(fetchedAt = now))
-                val updated = base.copy(
-                    snapshot = base.snapshot.copy(
-                        syncState = SyncState.OFFLINE,
-                        errorMessage = res.message,
-                    )
-                )
-                saveCached(updated)
-                updated
-            }
+            is ApiResult.AuthError -> keepLast(previous, SyncState.AUTH_EXPIRED, res.message, now)
+            is ApiResult.NetworkError -> keepLast(previous, SyncState.OFFLINE, res.message, now)
         }
+    }
+
+    /** Repeats the last reading, with its original age, and why it could not be updated. */
+    private fun keepLast(previous: ClientStatePayload?, state: SyncState, reason: String, now: Long): ClientStatePayload {
+        prefs.syncFailures += 1
+        val base = previous ?: ClientStatePayload(QuotaSnapshot(fetchedAt = now))
+        val updated = base.copy(snapshot = base.snapshot.copy(syncState = state, errorMessage = reason))
+        saveCached(updated)
+        return updated
     }
 
     suspend fun testConnection(url: String, token: String): String {

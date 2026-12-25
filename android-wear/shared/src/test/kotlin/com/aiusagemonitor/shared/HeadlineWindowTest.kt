@@ -29,4 +29,12 @@ class HeadlineWindowTest {
         assertEquals("7d", normal.secondaryWindow?.id)
         assertNull(provider(window("5h", PaceStatus.OK)).secondaryWindow)
     }
+
+    @Test
+    fun aLoneWeeklyQuotaIsNeverShownAsTheFiveHourOne() {
+        val weekly = provider(window("7d", PaceStatus.OK))
+        assertNull(weekly.window5h)
+        assertEquals("7d", weekly.headlineWindow?.id)
+        assertNull(weekly.secondaryWindow)
+    }
 }

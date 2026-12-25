@@ -19,6 +19,8 @@ sealed class ApiResult<out T> {
 private val SharedJson = Json {
     ignoreUnknownKeys = true
     isLenient = true
+    // A state added by a newer server falls back to the default instead of losing the whole reading
+    coerceInputValues = true
 }
 
 /**
@@ -75,7 +77,7 @@ class DaemonApiClient(
         } catch (e: SocketTimeoutException) {
             ApiResult.NetworkError("O servidor não respondeu. Ele está ligado?")
         } catch (e: Exception) {
-            ApiResult.NetworkError(e.message ?: "Falha de conexão com o servidor")
+            ApiResult.NetworkError("Não consegui ler a resposta do servidor (${e.javaClass.simpleName})")
         } finally {
             conn?.disconnect()
         }

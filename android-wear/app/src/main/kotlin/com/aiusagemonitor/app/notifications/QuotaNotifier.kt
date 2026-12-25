@@ -15,6 +15,7 @@ import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.app.ui.MainActivity
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.RenewalRule
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
@@ -96,7 +97,7 @@ object QuotaNotifier {
                 val left = "${win.remainingPercent.roundToInt()}%"
                 val renews = "renova em ${PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now))}"
 
-                if (prefs.notifyOnReset && prevWindows[win.id]?.let { wasRenewed(it, win) } == true) {
+                if (prefs.notifyOnReset && prevWindows[win.id]?.let { RenewalRule.shouldAnnounce(it, win, prov) } == true) {
                     val label = if (win.id == "7d") "7 dias" else win.id
                     postOnce("reset", prov, win, CHANNEL_RESET, "${prov.shortName} · $label renovada", "$left disponíveis para uso.")
                 }
@@ -114,14 +115,6 @@ object QuotaNotifier {
                 }
             }
         }
-    }
-
-    /** A later reset time after real use, or a big jump back up, means a new cycle began. */
-    private fun wasRenewed(before: QuotaWindow, after: QuotaWindow): Boolean {
-        val gained = after.remainingPercent - before.remainingPercent
-        val newCycle = after.resetsAt > before.resetsAt + 180L && (before.remainingPercent < 95.0 || gained > 10.0)
-        val jumpedUp = before.remainingPercent <= 80.0 && gained >= 25.0
-        return newCycle || jumpedUp
     }
 
     fun sendTestNotification(context: Context): Boolean {

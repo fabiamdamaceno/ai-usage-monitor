@@ -9,6 +9,7 @@ __pycache__/
 
 # Android / Gradle / Wear OS
 android-wear/.gradle/
+android-wear/.kotlin/
 android-wear/**/build/
 android-wear/local.properties
 android-wear/*.iml
