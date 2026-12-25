@@ -48,6 +48,7 @@ import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
+import com.aiusagemonitor.shared.model.QuotaWindow
 import com.aiusagemonitor.shared.model.SyncState
 import kotlin.math.roundToInt
 
@@ -220,7 +221,7 @@ private fun Layout2x1(
     dark: Boolean,
     textSec: ColorProvider,
 ) {
-    val win = prov.window5h ?: prov.bindingWindow ?: return
+    val win = prov.headlineWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
     val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
     val barBmp = TickBarBitmapRenderer.render(
@@ -282,9 +283,9 @@ private fun LayoutWide1Row(
     ) {
         providers.forEachIndexed { idx, prov ->
             if (idx > 0) Spacer(GlanceModifier.width(8.dp))
-            val w5 = prov.window5h ?: prov.bindingWindow
-            val w7 = prov.window7d
-            val argb = statusColorArgb(w5?.paceStatus ?: PaceStatus.OK, stale || prov.stale, dark)
+            val main = prov.headlineWindow
+            val other = prov.secondaryWindow
+            val argb = statusColorArgb(main?.paceStatus ?: PaceStatus.OK, stale || prov.stale, dark)
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
             Row(
                 modifier = GlanceModifier.defaultWeight(),
@@ -294,7 +295,7 @@ private fun LayoutWide1Row(
                 Spacer(GlanceModifier.width(6.dp))
                 Column {
                     Text(
-                        text = if (w5 != null) "${w5.remainingPercent.roundToInt()}%" else "—",
+                        text = if (main != null) "${main.remainingPercent.roundToInt()}%" else "—",
                         style = TextStyle(
                             color = ColorProvider(Color(argb)),
                             fontFamily = FontFamily.Monospace,
@@ -302,10 +303,12 @@ private fun LayoutWide1Row(
                             fontSize = 14.sp,
                         ),
                     )
-                    if (w7 != null) {
-                        val r7 = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w7, now)).replace(" ", "")
+                    if (other != null) {
+                        val label = if (showWeeklyReset && !prov.isWeeklyExhausted) {
+                            PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(other, now)).replace(" ", "")
+                        } else other.id
                         Text(
-                            text = "${if (showWeeklyReset) r7 else "7d"} ${w7.remainingPercent.roundToInt()}%",
+                            text = "$label ${other.remainingPercent.roundToInt()}%",
                             style = TextStyle(color = textSec, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
                         )
                     }
@@ -329,7 +332,7 @@ private fun Layout2x2(
     Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         providers.forEachIndexed { idx, prov ->
             if (idx > 0 && !fillHeight) Spacer(GlanceModifier.height(10.dp))
-            val win = prov.window5h ?: prov.bindingWindow ?: return@forEachIndexed
+            val win = prov.headlineWindow ?: return@forEachIndexed
             val argb = statusColorArgb(win.paceStatus, stale || prov.stale, dark)
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
             val barBmp = TickBarBitmapRenderer.render(
@@ -401,13 +404,13 @@ private fun LayoutWideRows(
     Column(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         providers.forEachIndexed { idx, prov ->
             if (idx > 0 && !fillHeight) Spacer(GlanceModifier.height(9.dp))
-            val w5 = prov.window5h ?: prov.bindingWindow ?: return@forEachIndexed
-            val w7 = prov.window7d
-            val argb = statusColorArgb(w5.paceStatus, stale || prov.stale, dark)
+            val main = prov.headlineWindow ?: return@forEachIndexed
+            val other = prov.secondaryWindow
+            val argb = statusColorArgb(main.paceStatus, stale || prov.stale, dark)
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 48)
             val barBmp = TickBarBitmapRenderer.render(
-                remainingPercent = w5.remainingPercent,
-                timeRemainingPercent = PaceEngine.liveTimeRemainingPercent(w5, now),
+                remainingPercent = main.remainingPercent,
+                timeRemainingPercent = PaceEngine.liveTimeRemainingPercent(main, now),
                 statusColorArgb = argb,
                 stale = stale || prov.stale,
                 ticks = tickCount,
@@ -415,11 +418,12 @@ private fun LayoutWideRows(
                 heightPx = 40,
                 dark = dark,
             )
-            val rst = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w5, now))
-            val rightMeta = if (w7 != null) {
-                val rst7 = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w7, now)).replace(" ", "")
-                "$rst · $rst7 ${w7.remainingPercent.roundToInt()}%"
-            } else rst
+            fun countdown(w: QuotaWindow) = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w, now)).replace(" ", "")
+            val rightMeta = when {
+                other == null -> countdown(main)
+                prov.isWeeklyExhausted -> "${countdown(main)} · ${other.id} ${other.remainingPercent.roundToInt()}%"
+                else -> "${countdown(main)} · ${countdown(other)} ${other.remainingPercent.roundToInt()}%"
+            }
 
             ProviderBlock(fillHeight) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -433,7 +437,7 @@ private fun LayoutWideRows(
                         Spacer(GlanceModifier.width(7.dp))
                     }
                     Text(
-                        text = "${w5.remainingPercent.roundToInt()}%",
+                        text = "${main.remainingPercent.roundToInt()}%",
                         style = TextStyle(
                             color = ColorProvider(Color(argb)),
                             fontFamily = FontFamily.Monospace,

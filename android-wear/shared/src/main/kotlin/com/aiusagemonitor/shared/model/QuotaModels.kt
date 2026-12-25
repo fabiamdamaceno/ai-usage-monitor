@@ -95,6 +95,14 @@ data class ProviderQuotaSnapshot(
     val isWeeklyExhausted: Boolean
         get() = window7d?.paceStatus == PaceStatus.EXHAUSTED
 
+    /** The quota to show first where only one fits: the 5h one, unless the week is spent. */
+    val headlineWindow: QuotaWindow?
+        get() = if (isWeeklyExhausted) window7d else window5h ?: bindingWindow
+
+    /** The other quota, shown next to [headlineWindow] in small text. */
+    val secondaryWindow: QuotaWindow?
+        get() = (if (isWeeklyExhausted) window5h else window7d)?.takeIf { it.id != headlineWindow?.id }
+
     val bindingWindow: QuotaWindow?
         get() = primaryBucketWindows.firstOrNull { it.isBinding } ?: window5h ?: window7d
 }
