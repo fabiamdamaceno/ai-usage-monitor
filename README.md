@@ -1,5 +1,7 @@
 # AI Usage Monitor
 
+**Português** · [English](README.en.md) · [Español](README.es.md)
+
 [![CI](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml) [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
 Quanto resta das suas franquias do **Codex**, **Gemini** e **Claude**, quando cada uma renova e se o seu ritmo cabe até lá. Aparece na barra do Linux, na tela inicial do Android e no relógio.
@@ -23,7 +25,7 @@ codex · agy · claude   (CLIs oficiais, com o seu login)
           └── Tailscale, HTTPS privado ──► celular ──► relógio
 ```
 
-Um serviço em Rust pergunta às CLIs oficiais, a cada 2 minutos, quanto resta da sua assinatura. Consultar não gasta franquia. Os dados ficam entre os seus aparelhos.
+Um serviço em Rust pergunta às CLIs oficiais, a cada 2 minutos, quanto resta da sua assinatura. Se todas falham, ele espaça as tentativas. Consultar não gasta franquia. Os dados ficam entre os seus aparelhos.
 
 ## Instalar
 
@@ -36,7 +38,7 @@ cd ai-usage-monitor
 
 > Leia docs/instalar-com-ia.md e instale para mim.
 
-**Por conta própria**, em um Linux com systemd, Rust, compilador C, curl e ao menos uma das CLIs já logada:
+**Por conta própria**, em um Linux com systemd, Rust 1.85 ou mais novo, compilador C, curl e ao menos uma das CLIs já logada:
 
 ```bash
 scripts/install.sh                      # serviço e, no Cinnamon, o applet
@@ -47,6 +49,16 @@ scripts/install_android.sh phone        # celular no cabo USB
 ```
 
 Relógio, Raspberry Pi e problemas comuns estão no [guia completo](docs/instalar-com-ia.md).
+
+### Atualizar
+
+```bash
+git pull
+scripts/install.sh                      # mantém token, histórico e modo espelho
+scripts/install_android.sh phone        # se o app mudou; o relógio, com watch IP:PORTA
+```
+
+Não mova nem apague esta pasta: o applet é lido daqui. Depois de atualizar, recarregue o applet ou entre de novo na sessão.
 
 ## O que foi testado
 
@@ -68,8 +80,9 @@ Quem tem o token vê percentuais, plano e saldo de créditos, e pode pedir uma n
 
 ## Limites conhecidos
 
-- As CLIs podem mudar o formato da resposta. Quando isso acontece, o app avisa que o dado está antigo em vez de inventar um número.
-- O Android pode atrasar atualizações em segundo plano para poupar bateria.
+- As CLIs podem mudar o formato da resposta. Se ela vier incompleta ou diferente, o app mantém o último dado, marca como antigo e diz qual provedor falhou, em vez de inventar um número.
+- Limites semanais de um único modelo do Claude não aparecem, só o de todos os modelos.
+- Para poupar bateria, com a tela apagada o widget atualiza a cada 15 minutos ou mais. Com relógio pareado, a cada 8.
 - Alguns mostradores de relógio ignoram a cor enviada pelo app e usam a do próprio tema.
 - A interface está só em português.
 
@@ -85,10 +98,11 @@ Quem tem o token vê percentuais, plano e saldo de créditos, e pode pedir uma n
 ```bash
 export ANDROID_HOME="$HOME/Android/Sdk"
 cargo test --manifest-path daemon/Cargo.toml
+node --test desktop-cinnamon/tests/applet.test.js
 cd android-wear && ./gradlew :shared:test
 ```
 
-O que cada CLI devolve e como a cor é decidida está em [docs/formatos-das-clis.md](docs/formatos-das-clis.md). Para incluir outro provedor, crie um arquivo em `daemon/src/adapters/` e registre-o em `LocalProviders`. No desktop e no Android, acrescente nome e ícone.
+O que cada CLI devolve e como a cor é decidida está em [docs/formatos-das-clis.md](docs/formatos-das-clis.md). Para incluir outro provedor, crie um arquivo em `daemon/src/adapters/` e registre-o em `LocalProviders`: ele já aparece nas telas com nome próprio e ícone neutro. Ícone, filtros e complicações do relógio são acrescentados em cada cliente.
 
 ## Licença
 

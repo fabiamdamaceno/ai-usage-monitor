@@ -1,6 +1,6 @@
 # De onde vêm os números
 
-O serviço executa as CLIs oficiais e interpreta a resposta. Se um formato mudar, o adaptador retorna erro e o último dado é mantido, marcado como antigo após 10 minutos.
+O serviço executa as CLIs oficiais e interpreta a resposta. Se um formato mudar ou faltar um número, o adaptador retorna erro e o último dado é mantido, marcado como antigo após 10 minutos. Uma leitura parcial nunca é aceita como completa.
 
 | Provedor | Comando | Conferido em |
 |---|---|---|
@@ -10,11 +10,11 @@ O serviço executa as CLIs oficiais e interpreta a resposta. Se um formato mudar
 
 ## Codex
 
-JSON-RPC pela entrada e saída padrão. `rateLimits.primary` é a janela de 5 horas e `secondary`, a de 7 dias, ambas com `usedPercent`, `windowDurationMins` e `resetsAt` (epoch). O saldo de créditos pode vir como texto ou número.
+JSON-RPC pela entrada e saída padrão. `rateLimits.primary` é a janela de 5 horas e `secondary`, a de 7 dias, ambas com `usedPercent`, `windowDurationMins` e `resetsAt` (epoch). O saldo de créditos pode vir como texto ou número. Cada janela é identificada pela duração, não pela posição. Se `rateLimitsByLimitId` trouxer outros limites, vale o do plano, indicado em `rateLimits`.
 
 ## Gemini
 
-`command.data.groups` traz grupos de modelos com franquias independentes. O app mostra o grupo do Gemini. Com a franquia cheia, `reset_time` não vem na resposta.
+`command.data.groups` traz grupos de modelos com franquias independentes. O app mostra o grupo do Gemini, reconhecido pelo nome ou pelo `id` das janelas. Com a franquia cheia, `reset_time` não vem na resposta; com uso, a falta dele é erro.
 
 ## Claude
 
@@ -25,7 +25,7 @@ Current session: 4% used · 48m of 5h · resets Dec 25, 2:30am (UTC)
 Current week (all models): 0% used · day 1 of 7 · resets Dec 31, 4pm (UTC)
 ```
 
-O ano não é informado, então vale a próxima ocorrência da data. `/usage` é um comando local: não chama o modelo nem gasta franquia. O serviço o executa sem salvar sessão, sem servidores MCP e em UTC.
+Linhas de um só modelo, como `Current week (Opus)`, são ignoradas. Qualquer outra linha com `% used` que não seja reconhecida é erro. O ano não é informado, então vale a próxima ocorrência da data. `/usage` é um comando local: não chama o modelo nem gasta franquia. O serviço o executa sem salvar sessão, sem servidores MCP e em UTC.
 
 ## Quando a cor muda
 

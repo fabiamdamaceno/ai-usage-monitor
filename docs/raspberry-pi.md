@@ -19,6 +19,7 @@ Os passos são os do [guia de instalação](instalar-com-ia.md): seção 3 com `
 | Servidor desligado | O último dado, em cinza, com a idade |
 | Celular longe de casa | Funciona pelo Tailscale, em qualquer rede |
 | Relógio sem o celular por perto | O último dado. O botão Atualizar avisa que falhou |
-| Uma CLI falha | Só aquele provedor fica com o último dado, em cinza após 10 minutos |
+| Uma CLI falha | O motivo aparece nas telas; aquele provedor fica com o último dado, em cinza após 10 minutos |
+| Todas falham | As tentativas se espaçam até 10 minutos. "Sync" tenta na hora |
 | Login expirado em todas | "Acesso recusado"; o serviço passa a tentar a cada 10 minutos |
 | Franquia de 7 dias esgotada | O relógio abre a faixa nos 7 dias, em vermelho |

@@ -5,6 +5,9 @@
 #   scripts/install.sh                          PC que lê as franquias (e pode servir o celular)
 #   scripts/install.sh --server                 só o serviço, sem interface (Raspberry Pi)
 #   scripts/install.sh --mirror https://host    PC que apenas espelha outro servidor
+#   scripts/install.sh --local                  PC que espelhava e volta a ler as franquias
+#
+# Ao atualizar, o modo espelho é mantido sem precisar repetir --mirror.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,14 +15,17 @@ CONFIG_DIR="$HOME/.config/ai-usage-monitor"
 ENV_FILE="$CONFIG_DIR/daemon.env"
 DESKTOP=auto
 MIRROR_URL=""
+LOCAL=no
+MIN_RUST=1.85
 
 die() { echo "erro: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --server) DESKTOP=no ;;
-    --mirror) MIRROR_URL="${2:-}"; [[ "$MIRROR_URL" == https://* ]] || die "--mirror precisa de uma URL https://"; shift ;;
-    -h|--help) sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --mirror) MIRROR_URL="${2:-}"; [[ -n "$MIRROR_URL" ]] || die "--mirror precisa de uma URL https://"; shift ;;
+    --local) LOCAL=yes ;;
+    -h|--help) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "opção desconhecida: $1 (veja --help)" ;;
   esac
   shift
@@ -28,9 +34,22 @@ done
 [[ $EUID -ne 0 ]] || die "rode com o seu usuário, sem sudo: as CLIs de IA usam o seu login"
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 command -v cargo >/dev/null || die "Rust não encontrado. Instale em https://rustup.rs e rode de novo"
+RUST_VERSION="$(rustc --version 2>/dev/null | cut -d' ' -f2 || true)"
+[[ "$(printf '%s\n' "$MIN_RUST" "${RUST_VERSION:-0}" | sort -V | head -1)" == "$MIN_RUST" ]] ||
+  die "Rust ${RUST_VERSION:-desconhecido} é antigo; é preciso $MIN_RUST ou mais novo. Instale por https://rustup.rs (o do apt costuma ser antigo) e rode de novo"
 command -v cc >/dev/null || die "compilador C não encontrado. No Debian/Mint/Raspberry Pi OS: sudo apt install build-essential"
 command -v curl >/dev/null || die "curl não encontrado. No Debian/Mint/Raspberry Pi OS: sudo apt install curl"
 systemctl --user show-environment >/dev/null 2>&1 || die "systemd do usuário indisponível. Entre com uma sessão normal ou por SSH, não com su"
+
+if [[ -z "$MIRROR_URL" && "$LOCAL" == no && -r "$ENV_FILE" ]]; then
+  MIRROR_URL="$(sed -n 's/^AI_USAGE_UPSTREAM_URL=//p' "$ENV_FILE" | tail -1)"
+  if [[ -n "$MIRROR_URL" ]]; then echo "==> Mantendo o modo espelho de $MIRROR_URL (use --local para sair dele)"; fi
+fi
+if [[ -n "$MIRROR_URL" ]]; then
+  [[ "$MIRROR_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]] || die "URL inválida: use só o endereço, como https://raspberrypi.sua-rede.ts.net"
+  [[ -s "$CONFIG_DIR/upstream.token" ]] ||
+    die "copie antes o token do servidor (arquivo ~/.config/ai-usage-monitor/api.token de lá) para $CONFIG_DIR/upstream.token"
+fi
 
 echo "==> Compilando o serviço"
 cargo build --release --locked --manifest-path "$ROOT/daemon/Cargo.toml"
@@ -39,17 +58,15 @@ install -Dm755 "$ROOT/daemon/target/release/ai-usage-daemon" "$HOME/.local/bin/a
 echo "==> Gravando a configuração em $ENV_FILE"
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
-if [[ -n "$MIRROR_URL" && ! -s "$CONFIG_DIR/upstream.token" ]]; then
-  die "copie antes o token do servidor (arquivo ~/.config/ai-usage-monitor/api.token de lá) para $CONFIG_DIR/upstream.token"
-fi
+ENV_VARS=("PATH=$PATH")
+for pair in CODEX_BIN:codex AGY_BIN:agy CLAUDE_BIN:claude; do
+  if bin="$(command -v "${pair#*:}" 2>/dev/null)"; then ENV_VARS+=("${pair%%:*}=$bin"); fi
+done
+if [[ -n "$MIRROR_URL" ]]; then ENV_VARS+=("AI_USAGE_UPSTREAM_URL=$MIRROR_URL"); fi
 {
   echo "# Gerado por scripts/install.sh. Ajustes seus vão em daemon.local.env."
   # O systemd não conhece o PATH do terminal, e CLIs instaladas por npm precisam achar o node
-  echo "PATH=\"$PATH\""
-  for pair in CODEX_BIN:codex AGY_BIN:agy CLAUDE_BIN:claude; do
-    if bin="$(command -v "${pair#*:}" 2>/dev/null)"; then echo "${pair%%:*}=$bin"; fi
-  done
-  if [[ -n "$MIRROR_URL" ]]; then echo "AI_USAGE_UPSTREAM_URL=$MIRROR_URL"; fi
+  printf '%s\n' "${ENV_VARS[@]}"
 } > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
@@ -65,6 +82,9 @@ if [[ "$DESKTOP" == auto ]] && command -v cinnamon >/dev/null; then
   mkdir -p "$HOME/.local/share/cinnamon/applets"
   ln -sfn "$ROOT/desktop-cinnamon/applet/ai-usage-monitor@local" "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local"
   echo "    Ative em: Configurações do Sistema → Applets → AI Usage Monitor"
+elif [[ "$DESKTOP" == auto ]]; then
+  echo "==> Este computador não usa o Cinnamon, então não há applet para a barra."
+  echo "    O serviço funciona normalmente e atende o celular e o relógio."
 fi
 
 echo "==> Conferindo"
@@ -73,11 +93,7 @@ for _ in $(seq 30); do
   sleep 1
 done
 curl -fsS -m 2 http://127.0.0.1:8787/v1/health >/dev/null || die "o serviço não respondeu. Veja: journalctl --user -u ai-usage-daemon -n 30"
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
-"$HOME/.local/bin/ai-usage-daemon" doctor || true
+env "${ENV_VARS[@]}" "$HOME/.local/bin/ai-usage-daemon" doctor || true
 
 if [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
   echo
