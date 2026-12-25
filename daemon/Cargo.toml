@@ -1,0 +1,20 @@
+[package]
+name = "ai-usage-daemon"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/fabiamdamaceno/ai-usage-monitor"
+description = "Reads Codex, Gemini and Claude subscription quotas from their official CLIs and serves them to desktop, phone and watch"
+
+[dependencies]
+axum = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+qrcode = { version = "0.14", default-features = false }
+rand = "0.9"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,46 @@
+{
+  "section-display": {
+    "type": "section",
+    "description": "Exibição na Barra Cinnamon"
+  },
+  "density": {
+    "type": "combobox",
+    "default": "M3-Dual",
+    "description": "Densidade do indicador na barra",
+    "options": {
+      "M3 Dual — 5h e 7d simultâneos (Padrão)": "M3-Dual",
+      "M2 Padrão — Gargalo + micro-barra": "M2-Standard",
+      "M1 Compacto — Apenas percentual gargalo": "M1-Compact"
+    }
+  },
+  "panel-providers": {
+    "type": "combobox",
+    "default": "all",
+    "description": "Provedores visíveis na barra do painel",
+    "options": {
+      "Todos conectados (Codex + Gemini + Claude)": "all",
+      "Apenas Codex": "codex",
+      "Apenas Gemini": "gemini",
+      "Apenas Claude": "claude"
+    }
+  },
+  "show-credits": {
+    "type": "switch",
+    "default": true,
+    "description": "Exibir saldo de créditos adicionais na aba Tendência"
+  },
+  "section-alerts": {
+    "type": "section",
+    "description": "Alertas e Conexão"
+  },
+  "notify-critical": {
+    "type": "switch",
+    "default": true,
+    "description": "Exibir notificação desktop não-modal em estado crítico ou esgotado"
+  },
+  "api-url": {
+    "type": "entry",
+    "default": "http://127.0.0.1:8787",
+    "description": "Endereço do serviço neste PC (usado pelo botão Sync)"
+  }
+}

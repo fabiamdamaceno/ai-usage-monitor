@@ -1,0 +1,32 @@
+# Rust
+/daemon/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Android / Gradle / Wear OS
+android-wear/.gradle/
+android-wear/**/build/
+android-wear/local.properties
+android-wear/*.iml
+android-wear/.idea/
+
+# Local runtime state, DBs & secrets (NEVER commit!)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+.env
+.env.*
+auth.json
+*.key
+*.pem
+state.json
+
+# OS / Editors
+.DS_Store
+*.swp
+*~

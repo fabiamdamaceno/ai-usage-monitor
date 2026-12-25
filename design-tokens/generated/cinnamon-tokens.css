@@ -1,0 +1,45 @@
+/* Auto-generated from design-tokens/tokens.json — DO NOT EDIT MANUALLY */
+:root {
+  --color-bg-canvas: #0A0D12;
+  --color-bg-surface: #121720;
+  --color-bg-raised: #1F2630;
+  --color-track-bg: #06090E;
+  --color-track-unlit: #334155;
+  --color-border-subtle: #343D4B;
+  --color-border-strong: #58677E;
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #CBD5E1;
+  --color-text-muted: #8F9CAE;
+  --color-status-ok: #42E396;
+  --color-status-warn: #FFC247;
+  --color-status-critical: #FF6B6B;
+  --color-status-stale: #9AA4B2;
+  --color-accent-focus: #63B3FF;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 20px;
+  --space-xl: 24px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+}
+
+.theme-light {
+  --color-bg-canvas: #F3F5F8;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-raised: #E9EDF3;
+  --color-track-bg: #E2E8F0;
+  --color-track-unlit: #CBD5E1;
+  --color-border-subtle: #CBD3DF;
+  --color-border-strong: #6E7B8F;
+  --color-text-primary: #11161D;
+  --color-text-secondary: #3D4858;
+  --color-text-muted: #576375;
+  --color-status-ok: #0F7B47;
+  --color-status-warn: #9A6000;
+  --color-status-critical: #C4232B;
+  --color-status-stale: #5C6675;
+  --color-accent-focus: #0958B0;
+}

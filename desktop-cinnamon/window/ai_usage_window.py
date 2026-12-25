@@ -1,0 +1,806 @@
+#!/usr/bin/env python3
+"""AI Usage Monitor — Detached Window ('Fixar ↗') for Linux desktops.
+
+Shows all connected providers (Codex, Gemini, Claude) with geometric Cairo vector icons and 40-tick high-contrast bars.
+Extra details ([EST], credits, 7d/30d history) expand on demand via 'Detalhes ▾'.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import threading
+import time
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import cairo
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+CSS = b"""
+window, .aiu-bg {
+  background-color: #0E1116;
+  color: #FFFFFF;
+}
+.aiu-card {
+  background-color: #0B0F15;
+  border: 1px solid #4A576B;
+  border-radius: 10px;
+  padding: 11px 14px;
+}
+.aiu-title {
+  font-size: 15px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+.aiu-prov-name {
+  font-size: 13px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+.aiu-gauge-title {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #C8D3E3;
+}
+.aiu-kpi {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 22px;
+  font-weight: bold;
+}
+.aiu-ok { color: #42E396; }
+.aiu-warn { color: #FFC247; }
+.aiu-crit { color: #FF6B6B; }
+.aiu-stale { color: #9AA4B2; }
+.aiu-reset {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+  color: #CBD5E1;
+}
+.aiu-mono {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: #CBD5E1;
+}
+.aiu-muted {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  color: #8F9CAE;
+}
+button.aiu-btn, togglebutton.aiu-btn {
+  background-image: none;
+  background-color: #1F2630;
+  border: 1px solid #58677E;
+  border-radius: 6px;
+  color: #FFFFFF;
+  padding: 4px 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+}
+button.aiu-btn:hover, togglebutton.aiu-btn:hover {
+  background-color: #2A3442;
+}
+togglebutton.aiu-btn:checked {
+  background-color: #0E1116;
+  border: 1px solid #63B3FF;
+  color: #63B3FF;
+}
+"""
+
+COLORS_RGB = {
+    "ok": (0.259, 0.890, 0.588),          # #42E396
+    "warn": (1.0, 0.761, 0.278),          # #FFC247
+    "critical": (1.0, 0.420, 0.420),      # #FF6B6B
+    "exhausted": (1.0, 0.420, 0.420),     # #FF6B6B
+    "stale": (0.604, 0.643, 0.698),       # #9AA4B2
+    "focus": (0.388, 0.702, 1.0),         # #63B3FF
+    "track_bg": (0.024, 0.035, 0.055),    # #06090E
+    "track_border": (0.345, 0.404, 0.494),# #58677E
+    "unlit": (0.200, 0.255, 0.333),       # #334155
+    "notch": (0.392, 0.455, 0.545),       # #64748B
+}
+
+
+def round_rect(cr: Any, x: float, y: float, w: float, h: float, r: float) -> None:
+    rad = min(r, w / 2.0, h / 2.0)
+    cr.new_sub_path()
+    cr.arc(x + w - rad, y + rad, rad, -math.pi / 2, 0)
+    cr.arc(x + w - rad, y + h - rad, rad, 0, math.pi / 2)
+    cr.arc(x + rad, y + h - rad, rad, math.pi / 2, math.pi)
+    cr.arc(x + rad, y + rad, rad, math.pi, 1.5 * math.pi)
+    cr.close_path()
+
+
+def provider_short_name(pid: str) -> str:
+    k = (pid or "").lower()
+    if "codex" in k or "openai" in k:
+        return "Codex"
+    if "gemini" in k or "antigravity" in k:
+        return "Gemini"
+    if "claude" in k or "anthropic" in k:
+        return "Claude"
+    return pid
+
+
+def provider_icon_kind(pid: str) -> str:
+    k = (pid or "").lower()
+    if "codex" in k or "openai" in k:
+        return "codex"
+    if "gemini" in k or "antigravity" in k:
+        return "gemini"
+    return "claude"
+
+
+def fmt_countdown(secs: int) -> str:
+    if secs <= 0:
+        return "0m"
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    m = rem // 60
+    if d > 0:
+        return f"{d}d {h}h"
+    if h > 0:
+        return f"{h}h{m:02d}m"
+    return f"{max(1, m)}m"
+
+
+def fmt_age(secs: int) -> str:
+    if secs < 60:
+        return f"há {max(0, secs)}s"
+    m = secs // 60
+    if m < 60:
+        return f"há {m}m"
+    return f"há {m // 60}h{m % 60}m"
+
+
+def state_file_path() -> Path:
+    xdg = os.environ.get("XDG_RUNTIME_DIR")
+    if xdg:
+        return Path(xdg) / "ai-usage-monitor" / "state.json"
+    return Path.home() / ".cache" / "ai-usage-monitor" / "state.json"
+
+
+def read_api_token() -> str:
+    tok_path = Path.home() / ".config" / "ai-usage-monitor" / "api.token"
+    if tok_path.exists():
+        return tok_path.read_text(encoding="utf-8").strip()
+    return ""
+
+
+class ProviderIconWidget(Gtk.DrawingArea):
+    """Crisp Cairo vector icon (Codex hexagon, Gemini 4-point star, Claude 12-ray sunburst)."""
+
+    def __init__(self, kind: str, size: int = 18, rgb: tuple[float, float, float] = COLORS_RGB["ok"]) -> None:
+        super().__init__()
+        self.kind = kind
+        self.rgb = rgb
+        self.set_size_request(size, size)
+        self.connect("draw", self._on_draw)
+
+    def _on_draw(self, _widget: Gtk.Widget, cr: Any) -> bool:
+        w = self.get_allocated_width()
+        h = self.get_allocated_height()
+        s = min(w, h) / 20.0
+        cr.save()
+        cr.translate((w - 20.0 * s) / 2.0, (h - 20.0 * s) / 2.0)
+        cr.scale(s, s)
+        cr.set_source_rgb(*self.rgb)
+
+        if self.kind == "codex":
+            cr.set_line_width(1.8)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(10, 2)
+            cr.line_to(17, 6)
+            cr.line_to(17, 14)
+            cr.line_to(10, 18)
+            cr.line_to(3, 14)
+            cr.line_to(3, 6)
+            cr.close_path()
+            cr.stroke()
+            cr.move_to(7.2, 7.8)
+            cr.line_to(9.8, 10.0)
+            cr.line_to(7.2, 12.2)
+            cr.stroke()
+            cr.move_to(10.8, 12.2)
+            cr.line_to(13.4, 12.2)
+            cr.stroke()
+        elif self.kind == "gemini":
+            cr.move_to(10, 1.8)
+            cr.curve_to(10.5, 6.4, 13.6, 9.5, 18.2, 10)
+            cr.curve_to(13.6, 10.5, 10.5, 13.6, 10, 18.2)
+            cr.curve_to(9.5, 13.6, 6.4, 10.5, 1.8, 10)
+            cr.curve_to(6.4, 9.5, 9.5, 6.4, 10, 1.8)
+            cr.close_path()
+            cr.fill()
+        else:
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            rays = [
+                (12.12, 9.55, 17.83, 8.33, 1.6),
+                (12.53, 10.83, 16.03, 11.96, 1.2),
+                (11.45, 11.61, 15.35, 15.94, 1.6),
+                (10.56, 12.61, 11.32, 16.19, 1.2),
+                (9.33, 12.06, 7.53, 17.61, 1.6),
+                (8.02, 11.78, 5.29, 14.24, 1.2),
+                (7.88, 10.45, 2.17, 11.67, 1.6),
+                (7.47, 9.17, 3.97, 8.04, 1.2),
+                (8.55, 8.39, 4.65, 4.06, 1.6),
+                (9.44, 7.39, 8.68, 3.81, 1.2),
+                (10.67, 7.94, 12.48, 2.39, 1.6),
+                (11.98, 8.22, 14.71, 5.76, 1.2),
+            ]
+            for x1, y1, x2, y2, lw in rays:
+                cr.set_line_width(lw)
+                cr.move_to(x1, y1)
+                cr.line_to(x2, y2)
+                cr.stroke()
+            cr.arc(10, 10, 1.85, 0, math.pi * 2)
+            cr.fill()
+        cr.restore()
+        return False
+
+
+class TickBar40Widget(Gtk.DrawingArea):
+    """High-contrast 40-tick gauge (2.5% per tick · 2 ticks = 5%)."""
+
+    def __init__(self, rem: float, time_rem: float | None, status: str, stale: bool) -> None:
+        super().__init__()
+        self.set_size_request(-1, 26)
+        self.remaining_pct = max(0.0, min(100.0, rem))
+        self.time_remaining_pct = time_rem
+        self.status = status
+        self.stale = stale
+        self.connect("draw", self._on_draw)
+
+    def _on_draw(self, _widget: Gtk.Widget, cr: Any) -> bool:
+        w = self.get_allocated_width()
+        h = self.get_allocated_height()
+        ticks = 40
+        lit = round(ticks * (self.remaining_pct / 100.0))
+        col = COLORS_RGB["stale"] if self.stale else COLORS_RGB.get(self.status, COLORS_RGB["ok"])
+
+        round_rect(cr, 0.5, 0.5, w - 1, h - 1, 6.0)
+        cr.set_source_rgb(*COLORS_RGB["track_bg"])
+        cr.fill_preserve()
+        cr.set_source_rgb(*COLORS_RGB["track_border"])
+        cr.set_line_width(1.2)
+        cr.stroke()
+
+        pad_x = 7.0
+        usable_w = max(40.0, w - pad_x * 2)
+        step = usable_w / ticks
+        tick_w = max(3.0, math.floor(step - 2.6))
+        tick_y = 5.5
+        tick_h = h - 11.0
+
+        for i in range(ticks):
+            tx = pad_x + i * step + (step - tick_w) / 2.0
+            if i > 0 and i % 10 == 0:
+                cr.set_source_rgb(*COLORS_RGB["notch"])
+                cr.rectangle(pad_x + i * step - 0.75, 1.0, 1.5, 2.5)
+                cr.fill()
+            cr.set_source_rgb(*(col if i < lit else COLORS_RGB["unlit"]))
+            round_rect(cr, tx, tick_y, tick_w, tick_h, 1.5)
+            cr.fill()
+
+        if not self.stale and self.time_remaining_pct is not None:
+            frac = max(0.02, min(0.98, self.time_remaining_pct / 100.0))
+            nx = pad_x + usable_w * frac
+            cr.set_source_rgba(0.024, 0.035, 0.055, 0.88)
+            cr.rectangle(nx - 2.5, 1.5, 5.0, h - 3.0)
+            cr.fill()
+            cr.set_source_rgb(1.0, 1.0, 1.0)
+            round_rect(cr, nx - 1.25, 1.5, 2.5, h - 3.0, 1.0)
+            cr.fill()
+        return False
+
+
+class BurnDownChartWidget(Gtk.DrawingArea):
+    """SRE Burn-down Line Chart: Fixed Y (0-100%), X (Start->Reset), Steady-Burn Diagonal + [EST] Projection."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_size_request(-1, 165)
+        self.prov: dict[str, Any] | None = None
+        self.win: dict[str, Any] | None = None
+        self.series: list[dict[str, Any]] = []
+        self.stale: bool = True
+        self.connect("draw", self._on_draw)
+
+    def update_chart(
+        self,
+        prov: dict[str, Any] | None,
+        win: dict[str, Any] | None,
+        series: list[dict[str, Any]],
+        stale: bool,
+    ) -> None:
+        self.prov = prov
+        self.win = win
+        self.series = series
+        self.stale = stale
+        self.queue_draw()
+
+    def _on_draw(self, _widget: Gtk.Widget, cr: Any) -> bool:
+        w = self.get_allocated_width()
+        h = self.get_allocated_height()
+        now = int(time.time())
+
+        round_rect(cr, 0.5, 0.5, w - 1, h - 1, 8.0)
+        cr.set_source_rgb(*COLORS_RGB["track_bg"])
+        cr.fill_preserve()
+        cr.set_source_rgb(0.204, 0.239, 0.294)
+        cr.set_line_width(1.0)
+        cr.stroke()
+
+        pad_l, pad_r, pad_t, pad_b = 38.0, 14.0, 16.0, 26.0
+        plot_w = max(40.0, w - pad_l - pad_r)
+        plot_h = max(40.0, h - pad_t - pad_b)
+        x0, y0 = pad_l, pad_t
+        x1, y1 = pad_l + plot_w, pad_t + plot_h
+
+        def to_y(pct: float) -> float:
+            return y0 + plot_h * (1.0 - max(0.0, min(100.0, pct)) / 100.0)
+
+        cr.select_font_face("JetBrains Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(10)
+        for pct, show_lbl, dashed, alpha in (
+            (100, True, False, 1.0),
+            (75, False, True, 0.55),
+            (50, True, True, 0.9),
+            (25, False, True, 0.55),
+            (0, True, False, 1.0),
+        ):
+            gy = round(to_y(pct)) + 0.5
+            cr.save()
+            if dashed:
+                cr.set_dash([3.0, 3.0] if show_lbl else [2.0, 4.0], 0)
+            cr.set_line_width(1.0)
+            cr.set_source_rgba(
+                0.28 if pct == 0 else 0.17,
+                0.34 if pct == 0 else 0.22,
+                0.43 if pct == 0 else 0.30,
+                alpha,
+            )
+            cr.move_to(x0, gy)
+            cr.line_to(x1, gy)
+            cr.stroke()
+            cr.restore()
+
+            if show_lbl:
+                lbl = f"{pct}%"
+                ext = cr.text_extents(lbl)
+                cr.set_source_rgb(0.561, 0.612, 0.682)
+                cr.move_to(x0 - ext.width - 6, gy + 3.5)
+                cr.show_text(lbl)
+
+        if not self.win:
+            cr.set_source_rgb(0.561, 0.612, 0.682)
+            cr.move_to(x0 + 12, y0 + plot_h / 2)
+            cr.show_text("Sem dados para esta janela")
+            return False
+
+        dur_secs = max(60, int(self.win.get("durationMins", 300)) * 60)
+        cycle_end = int(self.win.get("resetsAt", now + dur_secs))
+        cycle_start = cycle_end - dur_secs
+
+        def to_x(ts: float) -> float:
+            return x0 + plot_w * max(0.0, min(1.0, (ts - cycle_start) / dur_secs))
+
+        # Steady-Burn Ideal Diagonal
+        cr.save()
+        cr.set_dash([5.0, 4.0], 0)
+        cr.set_line_width(1.4)
+        cr.set_source_rgb(0.45, 0.52, 0.62)
+        cr.move_to(x0, to_y(100.0))
+        cr.line_to(x1, to_y(0.0))
+        cr.stroke()
+        cr.restore()
+
+        cr.set_font_size(9)
+        cr.set_source_rgb(0.58, 0.64, 0.72)
+        cr.move_to(x0 + plot_w * 0.66, to_y(42.0))
+        cr.show_text("Ritmo ideal")
+
+        rem_now = float(self.win.get("remainingPercent", 0.0))
+        now_x = to_x(now)
+        now_y = to_y(rem_now)
+
+        cr.save()
+        cr.set_dash([2.0, 3.0], 0)
+        cr.set_line_width(1.0)
+        cr.set_source_rgb(0.20, 0.255, 0.333)
+        cr.move_to(now_x, y0)
+        cr.line_to(now_x, y1)
+        cr.stroke()
+        cr.restore()
+
+        pts = [
+            (float(p["fetchedAt"]), float(p["remainingPercent"]))
+            for p in self.series
+            if cycle_start <= int(p.get("fetchedAt", 0)) <= cycle_end
+        ]
+        if not pts or (now - pts[-1][0]) > 20:
+            pts.append((float(min(now, cycle_end)), rem_now))
+
+        st = self.win.get("paceStatus", "ok")
+        col = COLORS_RGB["stale"] if self.stale else COLORS_RGB.get(st, COLORS_RGB["ok"])
+
+        if len(pts) >= 2:
+            cr.save()
+            cr.move_to(to_x(pts[0][0]), y1)
+            for ts, rv in pts:
+                cr.line_to(to_x(ts), to_y(rv))
+            cr.line_to(to_x(pts[-1][0]), y1)
+            cr.close_path()
+            cr.set_source_rgba(col[0], col[1], col[2], 0.16)
+            cr.fill()
+            cr.restore()
+
+            cr.save()
+            cr.set_source_rgb(*col)
+            cr.set_line_width(2.4)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+            cr.move_to(to_x(pts[0][0]), to_y(pts[0][1]))
+            for ts, rv in pts[1:]:
+                cr.line_to(to_x(ts), to_y(rv))
+            cr.stroke()
+            cr.restore()
+
+        # Projection [EST]
+        est = self.prov.get("estimate") if self.prov else None
+        burn_hr = None
+        if self.win.get("id") == "5h" and est and est.get("burnRatePctPerHour") and est["burnRatePctPerHour"] > 0.1:
+            burn_hr = float(est["burnRatePctPerHour"])
+        elif len(pts) >= 2:
+            dt_hrs = (pts[-1][0] - pts[0][0]) / 3600.0
+            drop = pts[0][1] - pts[-1][1]
+            if dt_hrs >= 0.15 and drop > 0.5:
+                burn_hr = drop / dt_hrs
+
+        if not self.stale and burn_hr and burn_hr > 0.1 and rem_now > 0 and now < cycle_end:
+            secs_to_zero = (rem_now / burn_hr) * 3600.0
+            exhaust_ts = now + secs_to_zero
+            cr.save()
+            cr.set_dash([4.0, 4.0], 0)
+            cr.set_line_width(2.0)
+            if exhaust_ts < cycle_end:
+                ex_x = to_x(exhaust_ts)
+                cr.set_source_rgb(*COLORS_RGB["critical"])
+                cr.move_to(now_x, now_y)
+                cr.line_to(ex_x, to_y(0.0))
+                cr.stroke()
+                cr.restore()
+                cr.set_source_rgb(*COLORS_RGB["critical"])
+                cr.arc(ex_x, to_y(0.0), 4.0, 0, math.pi * 2)
+                cr.fill()
+            else:
+                rem_at_rst = max(0.0, rem_now - burn_hr * ((cycle_end - now) / 3600.0))
+                cr.set_source_rgb(*COLORS_RGB["focus"])
+                cr.move_to(now_x, now_y)
+                cr.line_to(x1, to_y(rem_at_rst))
+                cr.stroke()
+                cr.restore()
+
+        cr.set_source_rgb(*COLORS_RGB["track_bg"])
+        cr.arc(now_x, now_y, 6.2, 0, math.pi * 2)
+        cr.fill()
+        cr.set_source_rgb(*col)
+        cr.arc(now_x, now_y, 4.4, 0, math.pi * 2)
+        cr.fill()
+
+        now_tag = f"{round(rem_now)}%"
+        cr.select_font_face("JetBrains Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(10)
+        t_ext = cr.text_extents(now_tag)
+        tag_x = max(x0 + 4, min(x1 - t_ext.width - 4, now_x - t_ext.width / 2))
+        tag_y = now_y - 10 if now_y > y0 + 20 else now_y + 17
+        cr.set_source_rgb(*col)
+        cr.move_to(tag_x, tag_y)
+        cr.show_text(now_tag)
+
+        is_weekly = self.win.get("id") == "7d" or int(self.win.get("durationMins", 300)) >= 1440
+        steps = 7 if is_weekly else 5
+        unit = "d" if is_weekly else "h"
+        cr.select_font_face("JetBrains Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(9.5)
+        for i in range(steps + 1):
+            tx = round(x0 + (plot_w * i) / steps) + 0.5
+            cr.set_line_width(1.1)
+            cr.set_source_rgb(0.392, 0.455, 0.545)
+            cr.move_to(tx, y1)
+            cr.line_to(tx, y1 + 4.5)
+            cr.stroke()
+
+            lbl = f"{i}{unit}"
+            ext = cr.text_extents(lbl)
+            lx = x0 if i == 0 else (x1 - ext.width if i == steps else tx - ext.width / 2)
+            cr.set_source_rgb(0.561, 0.612, 0.682)
+            cr.move_to(lx, h - 6)
+            cr.show_text(lbl)
+        return False
+
+
+class AiUsageWindow(Gtk.Window):
+    def __init__(self) -> None:
+        super().__init__(title="AI Usage Monitor")
+        self.set_default_size(460, 420)
+        self.set_border_width(14)
+        for icon_candidate in (
+            Path.home() / ".local/share/cinnamon/applets/ai-usage-monitor@local/icon.png",
+            Path(__file__).resolve().parent.parent / "icons/app-icon.png",
+        ):
+            if icon_candidate.exists():
+                try:
+                    self.set_icon_from_file(str(icon_candidate))
+                    break
+                except Exception:
+                    pass
+        self.api_base = os.environ.get("AI_USAGE_API_URL", "http://127.0.0.1:8787")
+        self.trend_prov_kind = "codex"
+        self.trend_win_id = "5h"
+        self.payload: dict[str, Any] | None = None
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.add(root)
+
+        # Minimal Header
+        hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        lbl_title = Gtk.Label(label="AI Usage Monitor", xalign=0)
+        lbl_title.get_style_context().add_class("aiu-title")
+        hdr.pack_start(lbl_title, True, True, 0)
+
+        self.btn_top = Gtk.ToggleButton(label="Topo")
+        self.btn_top.get_style_context().add_class("aiu-btn")
+        self.btn_top.connect("toggled", lambda b: self.set_keep_above(b.get_active()))
+        hdr.pack_start(self.btn_top, False, False, 0)
+
+        self.btn_details = Gtk.ToggleButton(label="Detalhes ▾")
+        self.btn_details.get_style_context().add_class("aiu-btn")
+        self.btn_details.connect("toggled", self._on_toggle_details)
+        hdr.pack_start(self.btn_details, False, False, 0)
+
+        btn_sync = Gtk.Button(label="Sync")
+        btn_sync.get_style_context().add_class("aiu-btn")
+        btn_sync.connect("clicked", lambda _b: self._trigger_refresh())
+        hdr.pack_start(btn_sync, False, False, 0)
+        root.pack_start(hdr, False, False, 0)
+
+        # Dynamic Multi-Provider Container (Codex, Gemini, Claude)
+        self.providers_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        root.pack_start(self.providers_box, False, False, 0)
+
+        # Collapsible On-Demand Details
+        self.details_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.details_box.set_no_show_all(True)
+        self.details_box.hide()
+
+        est_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        est_card.get_style_context().add_class("aiu-card")
+        lbl_eh = Gtk.Label(label="RITMO & CRÉDITOS [EST]", xalign=0)
+        lbl_eh.get_style_context().add_class("aiu-muted")
+        self.lbl_est = Gtk.Label(label="Aguardando amostras...", xalign=0)
+        self.lbl_est.set_line_wrap(True)
+        self.lbl_est.get_style_context().add_class("aiu-mono")
+        est_card.pack_start(lbl_eh, False, False, 0)
+        est_card.pack_start(self.lbl_est, False, False, 0)
+        self.details_box.pack_start(est_card, False, False, 0)
+
+        hist_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        hist_card.get_style_context().add_class("aiu-card")
+        h_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        lbl_hh = Gtk.Label(label="Burn-down (0–100%)", xalign=0)
+        lbl_hh.get_style_context().add_class("aiu-gauge-title")
+        h_top.pack_start(lbl_hh, True, True, 0)
+        for kind, lbl in (("codex", "Codex"), ("gemini", "Gemini"), ("claude", "Claude")):
+            b = Gtk.Button(label=lbl)
+            b.get_style_context().add_class("aiu-btn")
+            b.connect("clicked", self._on_select_trend_prov, kind)
+            h_top.pack_start(b, False, False, 0)
+        for wid in ("5h", "7d"):
+            b = Gtk.Button(label=wid)
+            b.get_style_context().add_class("aiu-btn")
+            b.connect("clicked", self._on_select_trend_win, wid)
+            h_top.pack_start(b, False, False, 0)
+        hist_card.pack_start(h_top, False, False, 0)
+
+        self.chart = BurnDownChartWidget()
+        hist_card.pack_start(self.chart, True, True, 0)
+        self.details_box.pack_start(hist_card, True, True, 0)
+        root.pack_start(self.details_box, True, True, 0)
+
+        # Minimal Footer
+        foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.lbl_status = Gtk.Label(label="Aguardando daemon...", xalign=0)
+        self.lbl_status.get_style_context().add_class("aiu-muted")
+        lbl_leg = Gtk.Label(label="1 traço = 2,5% · | = tempo", xalign=1)
+        lbl_leg.get_style_context().add_class("aiu-muted")
+        foot.pack_start(self.lbl_status, True, True, 0)
+        foot.pack_start(lbl_leg, False, False, 0)
+        root.pack_start(foot, False, False, 0)
+
+        self._setup_monitor()
+        self._load_state()
+        GLib.timeout_add_seconds(30, self._on_tick)
+
+    def _on_toggle_details(self, btn: Gtk.ToggleButton) -> None:
+        if btn.get_active():
+            btn.set_label("Detalhes ▴")
+            self.details_box.set_no_show_all(False)
+            self.details_box.show_all()
+            self.resize(460, 660)
+            self._render()
+        else:
+            btn.set_label("Detalhes ▾")
+            self.details_box.hide()
+            self.details_box.set_no_show_all(True)
+            self.resize(460, 420)
+
+    def _on_select_trend_prov(self, _btn: Gtk.Button, kind: str) -> None:
+        self.trend_prov_kind = kind
+        self._render()
+
+    def _on_select_trend_win(self, _btn: Gtk.Button, wid: str) -> None:
+        self.trend_win_id = wid
+        self._render()
+
+    def _setup_monitor(self) -> None:
+        self._gfile = Gio.File.new_for_path(str(state_file_path()))
+        self._monitor = self._gfile.monitor_file(Gio.FileMonitorFlags.NONE, None)
+        self._monitor.connect("changed", lambda *_args: self._load_state())
+
+    def _on_tick(self) -> bool:
+        self._render()
+        return True
+
+    def _trigger_refresh(self) -> None:
+        def worker() -> None:
+            tok = read_api_token()
+            req = urllib.request.Request(
+                f"{self.api_base}/v1/refresh",
+                method="POST",
+                headers={"Authorization": f"Bearer {tok}"},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=8)
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _load_state(self) -> None:
+        p = state_file_path()
+        if not p.exists():
+            self.payload = None
+            self._render()
+            return
+        try:
+            self.payload = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        self._render()
+
+    def _status_cls(self, status: str, stale: bool) -> str:
+        if stale:
+            return "aiu-stale"
+        if status in ("critical", "exhausted"):
+            return "aiu-crit"
+        if status == "warn":
+            return "aiu-warn"
+        return "aiu-ok"
+
+    def _render(self) -> None:
+        for child in list(self.providers_box.get_children()):
+            self.providers_box.remove(child)
+
+        if not self.payload or not self.payload.get("snapshot"):
+            self.lbl_status.set_text("⊘ Aguardando ai-usage-daemon...")
+            return
+        snap = self.payload["snapshot"]
+        now = int(time.time())
+        age = max(0, now - int(snap.get("fetchedAt", 0)))
+        state = snap.get("syncState", "offline")
+        if state in ("fresh", "aging") and age > 600:
+            state = "stale"
+        stale = state in ("stale", "offline", "auth_expired", "unconfigured")
+
+        self.lbl_status.set_text(
+            f"⊘ {state.upper()} · {fmt_age(age)}" if stale else f"Atualizado {fmt_age(age)}"
+        )
+
+        providers = snap.get("providers", [])
+        est_lines = []
+
+        for prov in providers:
+            pid = prov.get("id", "unknown")
+            p_stale = stale or bool(prov.get("stale"))
+            wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
+            w5 = next((w for w in wins if w.get("id") == "5h"), wins[0] if wins else None)
+            w7 = next((w for w in wins if w.get("id") == "7d"), wins[1] if len(wins) > 1 else None)
+            binding = next((w for w in wins if w.get("isBinding")), w5 or w7)
+            b_status = binding.get("paceStatus", "ok") if binding else "ok"
+            icon_rgb = COLORS_RGB["stale"] if p_stale else COLORS_RGB.get(b_status, COLORS_RGB["ok"])
+
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            card.get_style_context().add_class("aiu-card")
+
+            ph = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            ph.pack_start(ProviderIconWidget(provider_icon_kind(pid), 18, icon_rgb), False, False, 0)
+            pname = Gtk.Label(label=provider_short_name(pid), xalign=0)
+            pname.get_style_context().add_class("aiu-prov-name")
+            ph.pack_start(pname, False, False, 0)
+            card.pack_start(ph, False, False, 0)
+
+            for win, wlbl in ((w5, "5h"), (w7, "7d")):
+                if not win:
+                    continue
+                rem = float(win.get("remainingPercent", 0))
+                st = win.get("paceStatus", "ok")
+                secs_left = max(0, int(win.get("resetsAt", 0)) - now)
+
+                top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+                lh = Gtk.Label(label=wlbl, xalign=0)
+                lh.get_style_context().add_class("aiu-gauge-title")
+                lv = Gtk.Label(label=f"{round(rem)}%", xalign=0)
+                lv.get_style_context().add_class("aiu-kpi")
+                lv.get_style_context().add_class(self._status_cls(st, p_stale))
+                lr = Gtk.Label(label=f"Reset {fmt_countdown(secs_left)}", xalign=1)
+                lr.get_style_context().add_class("aiu-reset")
+                top.pack_start(lh, False, False, 0)
+                top.pack_start(lv, True, True, 0)
+                top.pack_start(lr, False, False, 0)
+                card.pack_start(top, False, False, 0)
+
+                card.pack_start(TickBar40Widget(rem, win.get("timeRemainingPercent"), st, p_stale), False, False, 0)
+
+            self.providers_box.pack_start(card, False, False, 0)
+
+            est = prov.get("estimate")
+            cred = prov.get("credits")
+            parts = [f"{provider_short_name(pid)}:"]
+            if est and est.get("burnRatePctPerHour") is not None:
+                parts.append(f"~{est['burnRatePctPerHour']}%/h [EST]")
+            else:
+                parts.append("coletando amostras [EST]")
+            if est and est.get("sustainableDailyPct"):
+                parts.append(f"sust. ~{est['sustainableDailyPct']}%/d")
+            if cred and cred.get("hasCredits") and cred.get("balanceNumeric") is not None:
+                parts.append(f"créditos {cred['balanceNumeric']:.2f}")
+            est_lines.append(" · ".join(parts))
+
+        self.providers_box.show_all()
+        self.lbl_est.set_text("\n".join(est_lines) if est_lines else "Aguardando amostras...")
+
+        # Update Burn-down chart for selected provider & window
+        sel_p = next((pr for pr in providers if provider_icon_kind(pr.get("id", "")) == self.trend_prov_kind), providers[0] if providers else None)
+        sel_w = None
+        if sel_p and sel_p.get("buckets"):
+            ws = sel_p["buckets"][0].get("windows", [])
+            sel_w = next((w for w in ws if w.get("id") == self.trend_win_id), ws[0] if ws else None)
+        series_map = self.payload.get("cycleSeries", {}) if self.payload else {}
+        series = series_map.get(f"{sel_p['id']}:{sel_w['id']}", []) if (sel_p and sel_w) else []
+        self.chart.update_chart(sel_p, sel_w, series, stale or bool(sel_p and sel_p.get("stale")))
+
+
+def main() -> None:
+    win = AiUsageWindow()
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Usage Monitor
+Documentation=https://github.com/fabiamdamaceno/ai-usage-monitor
+
+[Service]
+ExecStart=%h/.local/bin/ai-usage-daemon
+EnvironmentFile=-%h/.config/ai-usage-monitor/daemon.env
+EnvironmentFile=-%h/.config/ai-usage-monitor/daemon.local.env
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

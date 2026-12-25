@@ -1,0 +1,315 @@
+package com.aiusagemonitor.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aiusagemonitor.app.ui.components.ProviderIcon
+import com.aiusagemonitor.app.ui.components.TickBar40
+import com.aiusagemonitor.app.ui.theme.AppPalette
+import com.aiusagemonitor.app.ui.theme.colorFor
+import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.model.ClientStatePayload
+import com.aiusagemonitor.shared.model.PaceStatus
+import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
+import com.aiusagemonitor.shared.model.SyncState
+import kotlin.math.roundToInt
+
+/**
+ * Home screen:
+ * Only the connected providers (Codex, Gemini, Claude) with geometric icons, %, Reset and 40-tick high-contrast bars.
+ * Alerts appear ONLY if offline, auth_expired, unconfigured or exhausted.
+ */
+@Composable
+fun HomeScreen(
+    payload: ClientStatePayload?,
+    isSyncing: Boolean,
+    isSimulatedPreview: Boolean,
+    palette: AppPalette,
+    onSync: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onEnablePreview: () -> Unit,
+) {
+    val now = System.currentTimeMillis() / 1000L
+    val snap = payload?.snapshot
+    val state = if (snap != null) {
+        PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now)
+    } else {
+        SyncState.UNCONFIGURED
+    }
+    val stale = PaceEngine.isStale(state)
+    val ageSecs = if (snap != null && snap.fetchedAt > 0L) (now - snap.fetchedAt).coerceAtLeast(0L) else 0L
+    val providers = snap?.providers.orEmpty()
+    // 3 cards plus a status banner must fit on a common phone without scrolling
+    val compact = providers.size > 2
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+    ) {
+        // Minimal Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "AI Usage Monitor",
+                color = palette.textPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            OutlinedButton(
+                onClick = onSync,
+                enabled = !isSyncing,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, palette.borderStrong),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = palette.bgRaised,
+                    contentColor = palette.textPrimary,
+                ),
+            ) {
+                Text(
+                    text = if (isSyncing) "..." else "Sync",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        if (isSimulatedPreview) {
+            StatusBanner(
+                text = "Modo demonstração (dados simulados) — configure o daemon em Ajustes",
+                borderColor = palette.focus,
+                textColor = palette.focus,
+                palette = palette,
+            )
+        }
+
+        if (providers.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = palette.bgSurface,
+                border = BorderStroke(1.dp, palette.borderStrong),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = if (state == SyncState.AUTH_EXPIRED) "Acesso recusado" else "Conecte ao seu servidor",
+                        color = palette.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = snap?.errorMessage ?: "Rode \"ai-usage-daemon pair\" no computador ou Raspberry Pi e aponte a câmera para o QR code, ou preencha em Ajustes.",
+                        color = palette.textSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onOpenSettings,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.focus, contentColor = palette.bgCanvas),
+                        ) {
+                            Text("Abrir Ajustes", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onEnablePreview,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.borderStrong),
+                        ) {
+                            Text("Ver demo", color = palette.textPrimary)
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
+
+        // Only show banner if stale / offline / 401 / exhausted
+        if (stale) {
+            val msg = when (state) {
+                SyncState.AUTH_EXPIRED -> "⊘ Acesso recusado — confira a senha em Ajustes ou o login das CLIs"
+                else -> "⊘ Offline/defasado (${PaceEngine.formatAge(ageSecs)}) — último dado salvo"
+            }
+            StatusBanner(msg, palette.stale, palette.textSecondary, palette)
+        } else {
+            val exh = providers.firstOrNull { !it.stale && it.bindingWindow?.paceStatus == PaceStatus.EXHAUSTED }
+            if (exh != null && exh.bindingWindow != null) {
+                val secs = PaceEngine.liveSecondsUntilReset(exh.bindingWindow!!, now)
+                StatusBanner(
+                    text = "■ ${exh.shortName} (${exh.bindingWindow!!.id}) esgotado · renova em ${PaceEngine.formatCountdown(secs)}",
+                    borderColor = palette.critical,
+                    textColor = palette.critical,
+                    palette = palette,
+                )
+            }
+        }
+
+        // Minimal Provider Cards (Codex, Gemini, Claude)
+        for (prov in providers) {
+            ProviderMinimalCard(prov = prov, now = now, stale = stale || prov.stale, compact = compact, palette = palette)
+        }
+
+        // Minimal Footer
+        Text(
+            text = if (stale) {
+                "⊘ Sem dados novos ${PaceEngine.formatAge(ageSecs)}"
+            } else {
+                "Atualizado ${PaceEngine.formatAge(ageSecs)} · 1 traço = 2,5% · | = tempo"
+            },
+            color = palette.textMuted,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun StatusBanner(
+    text: String,
+    borderColor: androidx.compose.ui.graphics.Color,
+    textColor: androidx.compose.ui.graphics.Color,
+    palette: AppPalette,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = palette.bgSurface,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProviderMinimalCard(
+    prov: ProviderQuotaSnapshot,
+    now: Long,
+    stale: Boolean,
+    compact: Boolean,
+    palette: AppPalette,
+) {
+    val iconColor = palette.colorFor(prov.bindingWindow?.paceStatus ?: PaceStatus.OK, stale)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = palette.bgSurface,
+        border = BorderStroke(1.dp, palette.borderStrong),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ProviderIcon(kind = prov.kind, color = iconColor, size = 20.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = prov.shortName,
+                    color = palette.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (prov.stale && prov.fetchedAt > 0L) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "⊘ ${PaceEngine.formatAge(now - prov.fetchedAt)}",
+                        color = palette.textMuted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+
+            val wins = listOfNotNull(
+                prov.window5h?.let { "5h" to it },
+                prov.window7d?.let { "7d" to it },
+            )
+            for ((lbl, win) in wins) {
+                val secsLeft = PaceEngine.liveSecondsUntilReset(win, now)
+                val timeRemPct = PaceEngine.liveTimeRemainingPercent(win, now)
+                val wColor = palette.colorFor(win.paceStatus, stale)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = lbl,
+                                color = palette.textSecondary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(bottom = 3.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${win.remainingPercent.roundToInt()}%",
+                                color = wColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            text = if (secsLeft <= 0L) "Resetando…" else "Reset ${PaceEngine.formatCountdown(secsLeft)}",
+                            color = palette.textSecondary,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+
+                    TickBar40(
+                        remainingPercent = win.remainingPercent,
+                        timeRemainingPercent = timeRemPct,
+                        statusColor = wColor,
+                        palette = palette,
+                        stale = stale,
+                        ticks = 40,
+                        height = 24.dp,
+                    )
+                }
+            }
+        }
+    }
+}

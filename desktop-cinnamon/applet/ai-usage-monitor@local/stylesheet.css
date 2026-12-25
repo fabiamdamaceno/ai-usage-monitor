@@ -1,0 +1,222 @@
+/* AI Usage Monitor — Cinnamon Applet Stylesheet */
+
+.aiu-panel-box {
+  spacing: 8px;
+  padding: 2px 10px;
+  margin: 3px 2px;
+  border-radius: 6px;
+  background-color: #1A222E;
+  border: 1px solid #4A576B;
+}
+
+.aiu-panel-group {
+  spacing: 6px;
+}
+
+.aiu-panel-text {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+
+.aiu-panel-text-sec {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #E2E8F0;
+}
+
+.aiu-panel-text-stale {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #CBD5E1;
+}
+
+.aiu-panel-sep {
+  width: 1px;
+  height: 14px;
+  background-color: #64748B;
+}
+
+/* Popover */
+.aiu-popover {
+  width: 460px;
+  padding: 15px 18px;
+  spacing: 11px;
+  background-color: #161B22;
+  border: 1px solid #58677E;
+  border-radius: 12px;
+}
+
+.aiu-header-title {
+  font-size: 15px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+
+.aiu-header-sub {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  color: #9AA7B9;
+}
+
+.aiu-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background-color: #1F2630;
+  border: 1px solid #58677E;
+  color: #FFFFFF;
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.aiu-btn:hover {
+  background-color: #2A3442;
+}
+
+.aiu-btn-accent {
+  padding: 5px 10px;
+  border-radius: 6px;
+  background-color: #0E1116;
+  border: 1px solid #63B3FF;
+  color: #63B3FF;
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+}
+
+.aiu-btn-accent:hover {
+  background-color: #172334;
+}
+
+.aiu-tabs {
+  padding: 4px;
+  spacing: 6px;
+  border-radius: 8px;
+  background-color: #0E1116;
+  border: 1px solid #343D4B;
+}
+
+.aiu-tab {
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: #8F9CAE;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.aiu-tab-active {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: #1F2630;
+  border: 1px solid #63B3FF;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.aiu-banner-crit {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: #0B0F15;
+  border: 1px solid #FF6B6B;
+  color: #FF6B6B;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.aiu-banner-stale {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: #0B0F15;
+  border: 1px solid #9AA4B2;
+  color: #CBD5E1;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.aiu-provider-block {
+  padding: 11px 14px;
+  spacing: 9px;
+  border-radius: 10px;
+  background-color: #0B0F15;
+  border: 1px solid #4A576B;
+}
+
+.aiu-provider-name {
+  font-size: 13px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+
+.aiu-win-block {
+  spacing: 5px;
+}
+
+.aiu-gauge-title {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #C8D3E3;
+}
+
+.aiu-gauge-reset {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+  color: #CBD5E1;
+}
+
+.aiu-scale-lbl {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 9px;
+  color: #6E7E94;
+}
+
+.aiu-card {
+  padding: 11px 14px;
+  spacing: 6px;
+  border-radius: 10px;
+  background-color: #0B0F15;
+  border: 1px solid #4A576B;
+}
+
+.aiu-card-binding {
+  padding: 11px 14px;
+  spacing: 6px;
+  border-radius: 10px;
+  background-color: #16202C;
+  border: 1px solid #58677E;
+}
+
+.aiu-kpi-big {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 22px;
+  font-weight: bold;
+  color: #FFFFFF;
+}
+
+.aiu-kpi-ok { color: #42E396; }
+.aiu-kpi-warn { color: #FFC247; }
+.aiu-kpi-crit { color: #FF6B6B; }
+.aiu-kpi-stale { color: #9AA4B2; }
+
+.aiu-mono-sm {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 11px;
+  color: #CBD5E1;
+}
+
+.aiu-muted {
+  font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
+  font-size: 10px;
+  color: #8F9CAE;
+}
+
+.aiu-footer {
+  padding-top: 7px;
+  border-top: 1px solid #343D4B;
+}
