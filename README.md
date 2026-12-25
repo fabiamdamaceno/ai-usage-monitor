@@ -4,13 +4,13 @@
 
 Quanto resta das suas franquias do **Codex**, **Gemini** e **Claude**, quando cada uma renova e se o seu ritmo cabe até lá. Aparece na barra do Linux, na tela inicial do Android e no relógio.
 
-![AI Usage Monitor em um notebook, no widget do celular e no relógio](docs/img/aparelhos.jpg)
+![AI Usage Monitor na barra do Linux, no widget do celular e no relógio](docs/img/aparelhos.jpg)
 
 O número é o que **resta**. O traço branco marca o tempo que falta para renovar: barra além do traço significa ritmo tranquilo. Verde está bem, amarelo pede atenção, vermelho está no limite e cinza é dado antigo.
 
 ![Barra além do traço: dá para seguir. Barra antes do traço: melhor segurar](docs/img/como-ler.jpg)
 
-<sub>Montagem com telas reais.</sub>
+<sub>Aparelhos em 3D com telas reais, capturadas no mesmo instante.</sub>
 
 ## Como funciona
 
