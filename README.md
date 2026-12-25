@@ -4,13 +4,13 @@
 
 Quanto resta das suas franquias do **Codex**, **Gemini** e **Claude**, quando cada uma renova e se o seu ritmo cabe até lá. Aparece na barra do Linux, na tela inicial do Android e no relógio.
 
-![AI Usage Monitor aberto em um notebook, um celular e um relógio](docs/img/aparelhos.jpg)
+![AI Usage Monitor em um notebook, no widget do celular e no relógio](docs/img/aparelhos.jpg)
 
 O número é o que **resta**. O traço branco marca o tempo que falta para renovar: barra além do traço significa ritmo tranquilo. Verde está bem, amarelo pede atenção, vermelho está no limite e cinza é dado antigo.
 
 ![Barra além do traço: dá para seguir. Barra antes do traço: melhor segurar](docs/img/como-ler.jpg)
 
-<sub>Montagem com telas reais do app, capturadas em momentos diferentes.</sub>
+<sub>Montagem com telas reais.</sub>
 
 ## Como funciona
 
@@ -23,7 +23,7 @@ codex · agy · claude   (CLIs oficiais, com o seu login)
           └── Tailscale, HTTPS privado ──► celular ──► relógio
 ```
 
-Um serviço em Rust pergunta às CLIs oficiais, a cada 2 minutos, quanto resta da sua assinatura. Consultar não gasta franquia. Não há servidor nosso nem telemetria: os dados ficam entre os seus aparelhos.
+Um serviço em Rust pergunta às CLIs oficiais, a cada 2 minutos, quanto resta da sua assinatura. Consultar não gasta franquia. Os dados ficam entre os seus aparelhos.
 
 ## Instalar
 
