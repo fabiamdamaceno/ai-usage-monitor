@@ -54,6 +54,16 @@ window, .aiu-bg {
   font-size: 22px;
   font-weight: bold;
 }
+.aiu-spent {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: bold;
+  color: #FF6B6B;
+}
+.aiu-status-word {
+  font-size: 12px;
+  font-weight: bold;
+}
 .aiu-ok { color: #42E396; }
 .aiu-warn { color: #FFC247; }
 .aiu-crit { color: #FF6B6B; }
@@ -117,6 +127,34 @@ def round_rect(cr: Any, x: float, y: float, w: float, h: float, r: float) -> Non
     cr.arc(x + rad, y + h - rad, rad, math.pi / 2, math.pi)
     cr.arc(x + rad, y + rad, rad, math.pi, 1.5 * math.pi)
     cr.close_path()
+
+
+# Words for what would otherwise be told only by color
+STATUS_WORDS = {"warn": "atenção", "critical": "crítico", "exhausted": "esgotado"}
+STATE_WORDS = {
+    "stale": "Desatualizado",
+    "offline": "Sem leitura",
+    "auth_expired": "Falta login",
+    "unconfigured": "Sem dados",
+}
+DOCTOR_HINT = "No terminal: ai-usage-daemon doctor"
+
+
+def fmt_pct(value: float) -> str:
+    """Rounds halves up, like the applet and the phone; Python's round() would turn 62.5 into 62."""
+    return f"{math.floor(value + 0.5)}%"
+
+
+def fmt_renewal(secs_left: int, stale: bool) -> str:
+    if secs_left > 0:
+        return f"Renova em {fmt_countdown(secs_left)}"
+    return "Já renovou" if stale else "Renovando…"
+
+
+def worst_status(windows: list[dict[str, Any]]) -> str:
+    """The most serious state, so the icon never looks fine while one quota is running out."""
+    found = {w.get("paceStatus") for w in windows}
+    return next((s for s in ("exhausted", "critical", "warn") if s in found), "ok")
 
 
 def provider_short_name(pid: str, display_name: str = "") -> str:
@@ -505,7 +543,7 @@ class BurnDownChartWidget(Gtk.DrawingArea):
         cr.arc(now_x, now_y, 4.4, 0, math.pi * 2)
         cr.fill()
 
-        now_tag = f"{round(rem_now)}%"
+        now_tag = fmt_pct(rem_now)
         cr.select_font_face("JetBrains Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(10)
         t_ext = cr.text_extents(now_tag)
@@ -582,10 +620,10 @@ class AiUsageWindow(Gtk.Window):
         self.btn_details.connect("toggled", self._on_toggle_details)
         hdr.pack_start(self.btn_details, False, False, 0)
 
-        btn_sync = Gtk.Button(label="Sync")
-        btn_sync.get_style_context().add_class("aiu-btn")
-        btn_sync.connect("clicked", lambda _b: self._trigger_refresh())
-        hdr.pack_start(btn_sync, False, False, 0)
+        self.btn_sync = Gtk.Button(label="Sync")
+        self.btn_sync.get_style_context().add_class("aiu-btn")
+        self.btn_sync.connect("clicked", lambda _b: self._trigger_refresh())
+        hdr.pack_start(self.btn_sync, False, False, 0)
         root.pack_start(hdr, False, False, 0)
 
         # Dynamic Multi-Provider Container (Codex, Gemini, Claude)
@@ -633,9 +671,9 @@ class AiUsageWindow(Gtk.Window):
 
         # Minimal Footer
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.lbl_status = Gtk.Label(label="Aguardando daemon...", xalign=0)
+        self.lbl_status = Gtk.Label(label="Aguardando o serviço…", xalign=0)
         self.lbl_status.get_style_context().add_class("aiu-muted")
-        lbl_leg = Gtk.Label(label="1 traço = 2,5% · | = tempo", xalign=1)
+        lbl_leg = Gtk.Label(label="traço branco = tempo que falta", xalign=1)
         lbl_leg.get_style_context().add_class("aiu-muted")
         foot.pack_start(self.lbl_status, True, True, 0)
         foot.pack_start(lbl_leg, False, False, 0)
@@ -675,18 +713,29 @@ class AiUsageWindow(Gtk.Window):
         self._render()
         return True
 
+    def _on_refresh_done(self, ok: bool) -> bool:
+        self.btn_sync.set_label("Sync")
+        self.btn_sync.set_sensitive(True)
+        if not ok:
+            self.lbl_status.set_text("⊘ Sync falhou · o serviço está rodando?")
+        return False
+
     def _trigger_refresh(self) -> None:
+        self.btn_sync.set_label("Lendo…")
+        self.btn_sync.set_sensitive(False)
+
         def worker() -> None:
-            tok = read_api_token()
-            req = urllib.request.Request(
-                f"{self.api_base}/v1/refresh",
-                method="POST",
-                headers={"Authorization": f"Bearer {tok}"},
-            )
             try:
-                urllib.request.urlopen(req, timeout=8)
+                req = urllib.request.Request(
+                    f"{self.api_base}/v1/refresh",
+                    method="POST",
+                    headers={"Authorization": f"Bearer {read_api_token()}"},
+                )
+                urllib.request.urlopen(req, timeout=25).close()
+                ok = True
             except Exception:
-                pass
+                ok = False
+            GLib.idle_add(self._on_refresh_done, ok)
         threading.Thread(target=worker, daemon=True).start()
 
     def _load_state(self) -> None:
@@ -710,12 +759,20 @@ class AiUsageWindow(Gtk.Window):
             return "aiu-warn"
         return "aiu-ok"
 
+    def _add_notice(self, text: str, css_class: str = "aiu-mono") -> None:
+        label = Gtk.Label(label=text, xalign=0)
+        label.set_line_wrap(True)
+        label.get_style_context().add_class(css_class)
+        self.providers_box.pack_start(label, False, False, 0)
+
     def _render(self) -> None:
         for child in list(self.providers_box.get_children()):
             self.providers_box.remove(child)
 
         if not self.payload or not self.payload.get("snapshot"):
-            self.lbl_status.set_text("⊘ O serviço ainda não enviou dados")
+            self.lbl_status.set_text("⊘ Sem dados")
+            self._add_notice(f"○ O serviço ainda não enviou dados. {DOCTOR_HINT}")
+            self.providers_box.show_all()
             return
         snap = self.payload["snapshot"]
         now = int(time.time())
@@ -726,7 +783,7 @@ class AiUsageWindow(Gtk.Window):
         stale = state in ("stale", "offline", "auth_expired", "unconfigured")
 
         self.lbl_status.set_text(
-            f"⊘ {state.upper()} · {fmt_age(age)}" if stale else f"Atualizado {fmt_age(age)}"
+            f"⊘ {STATE_WORDS.get(state, state)} · {fmt_age(age)}" if stale else f"Atualizado {fmt_age(age)}"
         )
 
         providers = snap.get("providers", [])
@@ -734,18 +791,25 @@ class AiUsageWindow(Gtk.Window):
 
         # Why something could not be read, even when the other providers are fine
         if snap.get("errorMessage"):
-            warn = Gtk.Label(label=f"⊘ {snap['errorMessage']}", xalign=0)
-            warn.set_line_wrap(True)
-            warn.get_style_context().add_class("aiu-mono")
-            self.providers_box.pack_start(warn, False, False, 0)
+            self._add_notice(f"⊘ {snap['errorMessage']}")
+        # "stale" means the service itself went quiet; its own failures come with a reason
+        if state == "stale":
+            self._add_notice(f"⊘ O serviço parou de atualizar. {DOCTOR_HINT}")
+
+        for prov in providers if not stale else []:
+            wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
+            spent = next((w for w in wins if w.get("isBinding") and w.get("paceStatus") == "exhausted"), None)
+            if spent and not prov.get("stale"):
+                left = fmt_countdown(max(0, int(spent.get("resetsAt", 0)) - now))
+                name = provider_short_name(prov.get("id", ""), prov.get("displayName", ""))
+                self._add_notice(f"■ {name} ({spent.get('id')}) esgotado · renova em {left}", "aiu-spent")
 
         for prov in providers:
             pid = prov.get("id", "unknown")
             p_stale = stale or bool(prov.get("stale"))
             wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
             binding = next((w for w in wins if w.get("isBinding")), wins[0] if wins else None)
-            b_status = binding.get("paceStatus", "ok") if binding else "ok"
-            icon_rgb = COLORS_RGB["stale"] if p_stale else COLORS_RGB.get(b_status, COLORS_RGB["ok"])
+            icon_rgb = COLORS_RGB["stale" if p_stale else worst_status(wins)]
 
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             card.get_style_context().add_class("aiu-card")
@@ -755,7 +819,12 @@ class AiUsageWindow(Gtk.Window):
             name = provider_short_name(pid, prov.get("displayName", ""))
             pname = Gtk.Label(label=name, xalign=0)
             pname.get_style_context().add_class("aiu-prov-name")
-            ph.pack_start(pname, False, False, 0)
+            ph.pack_start(pname, True, True, 0)
+            if p_stale and not stale and prov.get("fetchedAt"):
+                # Only this provider failed: the general age does not apply to it
+                own_age = Gtk.Label(label=f"⊘ lido {fmt_age(now - int(prov['fetchedAt']))}", xalign=1)
+                own_age.get_style_context().add_class("aiu-muted")
+                ph.pack_start(own_age, False, False, 0)
             card.pack_start(ph, False, False, 0)
 
             for win in wins:
@@ -766,17 +835,26 @@ class AiUsageWindow(Gtk.Window):
                 top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
                 lh = Gtk.Label(label=win.get("id", ""), xalign=0)
                 lh.get_style_context().add_class("aiu-gauge-title")
-                lv = Gtk.Label(label=f"{round(rem)}%", xalign=0)
+                lv = Gtk.Label(label=fmt_pct(rem), xalign=0)
                 lv.get_style_context().add_class("aiu-kpi")
                 lv.get_style_context().add_class(self._status_cls(st, p_stale))
-                lr = Gtk.Label(label=f"Reset {fmt_countdown(secs_left)}", xalign=1)
+                lr = Gtk.Label(label=fmt_renewal(secs_left, p_stale), xalign=1)
                 lr.get_style_context().add_class("aiu-reset")
                 top.pack_start(lh, False, False, 0)
-                top.pack_start(lv, True, True, 0)
+                word = None if p_stale else STATUS_WORDS.get(st)
+                top.pack_start(lv, word is None, True, 0)
+                if word:
+                    lw = Gtk.Label(label=word, xalign=0)
+                    lw.get_style_context().add_class("aiu-status-word")
+                    lw.get_style_context().add_class(self._status_cls(st, p_stale))
+                    top.pack_start(lw, True, True, 0)
                 top.pack_start(lr, False, False, 0)
                 card.pack_start(top, False, False, 0)
 
-                card.pack_start(TickBar40Widget(rem, win.get("timeRemainingPercent"), st, p_stale), False, False, 0)
+                bar = TickBar40Widget(rem, win.get("timeRemainingPercent"), st, p_stale)
+                spoken = [name, win.get("id", ""), f"restam {fmt_pct(rem)}", word, fmt_renewal(secs_left, p_stale)]
+                bar.get_accessible().set_name(", ".join(s for s in spoken if s))
+                card.pack_start(bar, False, False, 0)
 
             self.providers_box.pack_start(card, False, False, 0)
 

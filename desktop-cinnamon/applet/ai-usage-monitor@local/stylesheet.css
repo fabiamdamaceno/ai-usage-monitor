@@ -199,6 +199,11 @@
   color: #FFFFFF;
 }
 
+.aiu-status-word {
+  font-size: 12px;
+  font-weight: bold;
+}
+
 .aiu-kpi-ok { color: #42E396; }
 .aiu-kpi-warn { color: #FFC247; }
 .aiu-kpi-crit { color: #FF6B6B; }

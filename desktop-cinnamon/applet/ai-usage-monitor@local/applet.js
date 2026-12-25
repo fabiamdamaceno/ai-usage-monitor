@@ -58,6 +58,34 @@ function statusKey(status, stale) {
   return "ok";
 }
 
+// Words for what would otherwise be told only by color
+const STATUS_WORDS = { warn: "atenção", critical: "crítico", exhausted: "esgotado" };
+const STATE_WORDS = {
+  stale: "Desatualizado",
+  offline: "Sem leitura",
+  auth_expired: "Falta login",
+  unconfigured: "Sem dados"
+};
+const LEGEND = "traço branco = tempo que falta";
+
+function statusWord(status, stale) {
+  return stale ? null : STATUS_WORDS[status] || null;
+}
+
+function fmtRenewal(win, stale) {
+  if (!win.resetPassed) return `Renova em ${fmtCountdown(win.liveSecsLeft)}`;
+  return stale ? "Já renovou" : "Renovando…";
+}
+
+// The most serious state among the quotas, so the icon never looks fine while one is running out
+function worstStatus(windows) {
+  return ["exhausted", "critical", "warn"].find((s) => windows.some((w) => w.paceStatus === s)) || "ok";
+}
+
+function iconColor(p) {
+  return p.stale ? COLORS.stale : COLORS[worstStatus(p.windows)];
+}
+
 function providerShortName(id, displayName) {
   const k = String(id || "").toLowerCase();
   if (k.includes("codex") || k.includes("openai")) return "Codex";
@@ -357,8 +385,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.popRoot.add_child(this.bodyBox);
 
     const foot = new St.BoxLayout({ vertical: false, style_class: "aiu-footer" });
-    this.footLeft = new St.Label({ text: "Aguardando daemon…", style_class: "aiu-muted", x_expand: true });
-    this.footRight = new St.Label({ text: "1 traço = 2,5% · | = tempo", style_class: "aiu-muted" });
+    this.footLeft = new St.Label({ text: "Aguardando o serviço…", style_class: "aiu-muted", x_expand: true });
+    this.footRight = new St.Label({ text: LEGEND, style_class: "aiu-muted" });
     foot.add_child(this.footLeft);
     foot.add_child(this.footRight);
     this.popRoot.add_child(foot);
@@ -402,6 +430,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
         shortName: providerShortName(p.id, p.displayName),
         iconKind: providerIconKind(p.id),
         stale: stale || p.stale === true,
+        // Only this provider failed: the general age does not apply to it
+        ownAgeSecs: !stale && p.stale === true && p.fetchedAt ? Math.max(0, now - p.fetchedAt) : null,
         windows: liveWins,
         w5,
         w7,
@@ -413,6 +443,14 @@ class AiUsageMonitorApplet extends Applet.Applet {
     return { stale, state, ageSecs, errorMessage: snap.errorMessage, providers };
   }
 
+  // True once per cycle. Providers report the same reset a few seconds apart on each read.
+  _claimAlert(key, resetsAt) {
+    const at = resetsAt || 0;
+    const last = this.lastAlertKeys[key];
+    this.lastAlertKeys[key] = at;
+    return last === undefined || Math.abs(at - last) > 120;
+  }
+
   _checkDesktopAlert() {
     if (!this.notifyCritical) return;
     const v = this._computeEffectiveView();
@@ -422,7 +460,6 @@ class AiUsageMonitorApplet extends Applet.Applet {
       for (const w of p.windows) {
         const winKey = `${p.id}:${w.id}`;
         const prev = this.prevWindows[winKey];
-        const resetBucket = Math.floor((w.resetsAt || 0) / 300);
 
         // 1) Reset completed (new cycle or >= +25% recovery)
         if (prev) {
@@ -431,9 +468,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
           const jumpedUp = prev.remainingPercent <= 80 && (w.remainingPercent - prev.remainingPercent) >= 25;
           // Same rule as RenewalRule.kt: a renewed 5h cannot be used while the week is spent
           if ((movedCycle || jumpedUp) && (w.id === "7d" || !p.weekSpent)) {
-            const rk = `${winKey}:${resetBucket}:reset`;
-            if (!this.lastAlertKeys[rk]) {
-              this.lastAlertKeys[rk] = true;
+            if (this._claimAlert(`${winKey}:reset`, w.resetsAt)) {
               const lbl = w.id === "7d" ? "7 dias" : w.id;
               Main.notify("AI Usage Monitor", `${p.shortName} · ${lbl} renovada (${Math.round(w.remainingPercent)}%)`);
             }
@@ -442,10 +477,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
         this.prevWindows[winKey] = { resetsAt: w.resetsAt, remainingPercent: w.remainingPercent };
 
         // 2) Critical (<=15% with time left) or Exhausted (0%) — 1x per cycle
-        if (w.paceStatus === "critical" || w.paceStatus === "exhausted") {
-          const ak = `${winKey}:${resetBucket}:${w.paceStatus}`;
-          if (!this.lastAlertKeys[ak]) {
-            this.lastAlertKeys[ak] = true;
+        // A 5h quota running out says nothing new while the week is already spent
+        const worthTelling = w.id === "7d" || !p.weekSpent;
+        if (worthTelling && (w.paceStatus === "critical" || w.paceStatus === "exhausted")) {
+          if (this._claimAlert(`${winKey}:${w.paceStatus}`, w.resetsAt)) {
             const msg = w.paceStatus === "exhausted"
               ? `${p.shortName} (${w.id}) esgotada · renova em ${fmtCountdown(w.liveSecsLeft)}`
               : `${p.shortName} (${w.id}) em ${Math.round(w.remainingPercent)}% · renova em ${fmtCountdown(w.liveSecsLeft)}`;
@@ -471,9 +506,9 @@ class AiUsageMonitorApplet extends Applet.Applet {
     const filter = this.panelProviders || "all";
 
     if (v.providers.length === 0) {
-      this.panelBox.add_child(makeIconActor("codex", 15, COLORS.stale));
+      this.panelBox.add_child(makeIconActor("unknown", 15, COLORS.stale));
       this.panelBox.add_child(new St.Label({
-        text: v.state === "auth_expired" ? "Erro 401" : "Sem dados",
+        text: v.state === "auth_expired" ? "Falta login" : "Sem dados",
         style_class: "aiu-panel-text-stale",
         y_align: Clutter.ActorAlign.CENTER
       }));
@@ -488,7 +523,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
     if (v.stale) {
       this.panelBox.add_child(new St.Label({
-        text: v.state === "auth_expired" ? "⊘401" : "⊘",
+        text: v.state === "auth_expired" ? "⊘ login" : "⊘",
         style_class: "aiu-panel-text-stale",
         y_align: Clutter.ActorAlign.CENTER
       }));
@@ -499,7 +534,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
         this.panelBox.add_child(new St.Bin({ style_class: "aiu-panel-sep", y_align: Clutter.ActorAlign.CENTER }));
       }
       const grp = new St.BoxLayout({ style_class: "aiu-panel-group", y_align: Clutter.ActorAlign.CENTER });
-      const rgb = p.stale ? COLORS.stale : (COLORS[p.binding ? p.binding.paceStatus : "ok"] || COLORS.ok);
+      const rgb = iconColor(p);
       const txtCls = p.stale ? "aiu-panel-text-stale" : (idx === 0 ? "aiu-panel-text" : "aiu-panel-text-sec");
       grp.add_child(makeIconActor(p.iconKind, 15, rgb));
 
@@ -527,7 +562,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
           y_align: Clutter.ActorAlign.CENTER
         }));
         const micro = new St.DrawingArea({ width: 26, height: 7, y_align: Clutter.ActorAlign.CENTER });
-        micro.connect("repaint", (area) => this._drawMicroBar(area, bPct / 100.0, rgb));
+        const barRgb = p.stale ? COLORS.stale : (COLORS[p.binding ? p.binding.paceStatus : "ok"] || COLORS.ok);
+        micro.connect("repaint", (area) => this._drawMicroBar(area, bPct / 100.0, barRgb));
         grp.add_child(micro);
       } else {
         // M3-Dual: "[icon] 56% · 66%" (or "5h 56% · 7d 66%" when single provider)
@@ -567,14 +603,15 @@ class AiUsageMonitorApplet extends Applet.Applet {
     }
     const lines = [];
     for (const p of v.providers) {
-      lines.push(`<b>${GLib.markup_escape_text(p.shortName, -1)}</b>${p.stale && !v.stale ? " ⊘ defasado" : ""}`);
+      lines.push(`<b>${GLib.markup_escape_text(p.shortName, -1)}</b>${p.ownAgeSecs !== null ? ` ⊘ lido ${fmtAge(p.ownAgeSecs)}` : ""}`);
       for (const w of p.windows) {
         const clock = w.id === "5h" ? ` (${fmtResetClock(w.resetsAt)})` : "";
-        lines.push(`<tt>  ${w.id}: ${Math.round(w.remainingPercent)}% · reset ${fmtCountdown(w.liveSecsLeft)}${clock}</tt>`);
+        const word = statusWord(w.paceStatus, p.stale);
+        lines.push(`<tt>  ${w.id}: ${Math.round(w.remainingPercent)}%${word ? ` ${word}` : ""} · ${fmtRenewal(w, p.stale).toLowerCase()}${clock}</tt>`);
       }
     }
     if (v.errorMessage) lines.push(`⊘ ${GLib.markup_escape_text(v.errorMessage, -1)}`);
-    lines.push(`<tt>${v.stale ? "⊘ " + v.state.toUpperCase() + " · " : ""}${fmtAge(v.ageSecs)}</tt>`);
+    lines.push(`<tt>${v.stale ? `⊘ ${STATE_WORDS[v.state]} · ` : ""}${fmtAge(v.ageSecs)}</tt>`);
     this.set_applet_tooltip(lines.join("\n"), true);
   }
 
@@ -854,9 +891,11 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
     // Compact provider header with geometric SVG icon
     const ph = new St.BoxLayout({ vertical: false, style: "spacing: 8px;" });
-    const iconRgb = stale ? COLORS.stale : (COLORS[p.binding ? p.binding.paceStatus : "ok"] || COLORS.ok);
-    ph.add_child(makeIconActor(p.iconKind, 18, iconRgb));
-    ph.add_child(new St.Label({ text: p.shortName, style_class: "aiu-provider-name", y_align: Clutter.ActorAlign.CENTER }));
+    ph.add_child(makeIconActor(p.iconKind, 18, iconColor(p)));
+    ph.add_child(new St.Label({ text: p.shortName, style_class: "aiu-provider-name", x_expand: true, y_align: Clutter.ActorAlign.CENTER }));
+    if (p.ownAgeSecs !== null) {
+      ph.add_child(new St.Label({ text: `⊘ lido ${fmtAge(p.ownAgeSecs)}`, style_class: "aiu-muted", y_align: Clutter.ActorAlign.CENTER }));
+    }
     card.add_child(ph);
 
     for (const win of p.windows) {
@@ -868,8 +907,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
       const wst = statusKey(win.paceStatus, stale);
       const pctText = `${Math.round(win.remainingPercent)}%`;
       left.add_child(new St.Label({ text: pctText, style_class: `aiu-kpi-big aiu-kpi-${wst}` }));
+      const word = statusWord(win.paceStatus, stale);
+      if (word) {
+        left.add_child(new St.Label({ text: word, style_class: `aiu-status-word aiu-kpi-${wst}`, y_align: Clutter.ActorAlign.CENTER }));
+      }
 
-      const rstTxt = win.resetPassed ? "Resetando…" : `Reset ${fmtCountdown(win.liveSecsLeft)}`;
+      const rstTxt = fmtRenewal(win, stale);
       top.add_child(left);
       top.add_child(new St.Label({ text: rstTxt, style_class: "aiu-gauge-reset", y_align: Clutter.ActorAlign.CENTER }));
       wb.add_child(top);
@@ -888,9 +931,9 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.bodyBox.destroy_all_children();
 
     this.footLeft.text = v.stale
-      ? `⊘ ${v.state.toUpperCase()} · ${fmtAge(v.ageSecs)}`
+      ? `⊘ ${STATE_WORDS[v.state]}${v.ageSecs ? ` · ${fmtAge(v.ageSecs)}` : ""}`
       : `Atualizado ${fmtAge(v.ageSecs)}`;
-    this.footRight.text = this.activeTab === "agora" ? "1 traço = 2,5% · | = tempo" : (this.density || "M3-Dual");
+    this.footRight.text = this.activeTab === "agora" ? LEGEND : (this.density || "M3-Dual");
 
     if (this.activeTab === "agora") this._renderTabAgora(v);
     else if (this.activeTab === "tendencia") this._renderTabTendencia(v);
@@ -912,14 +955,16 @@ class AiUsageMonitorApplet extends Applet.Applet {
     }
 
     if (v.stale) {
-      const what = v.state === "auth_expired" ? "Acesso recusado" : "Sem dados novos";
-      const why = v.errorMessage ? `\n${v.errorMessage}` : "";
+      const what = v.state === "auth_expired" ? "Falta login" : "Sem dados novos";
+      // "stale" means the service itself went quiet; its own failures come with a reason
+      const hint = v.state === "stale" ? "O serviço parou de atualizar. No terminal: ai-usage-daemon doctor" : null;
+      const why = [v.errorMessage, hint].filter(Boolean).map((t) => `\n${t}`).join("");
       this._addBanner(`⊘ ${what}. Último de ${fmtAge(v.ageSecs)}${why}`, "aiu-banner-stale");
     } else {
-      const exh = v.providers.find((p) => !p.stale && p.binding && p.binding.paceStatus === "exhausted");
-      if (exh) {
+      const spent = v.providers.filter((p) => !p.stale && p.binding && p.binding.paceStatus === "exhausted");
+      if (spent.length > 0) {
         this._addBanner(
-          `■ ${exh.shortName} (${exh.binding.id}) esgotado · renova em ${fmtCountdown(exh.binding.liveSecsLeft)}`,
+          spent.map((p) => `■ ${p.shortName} (${p.binding.id}) esgotado · renova em ${fmtCountdown(p.binding.liveSecsLeft)}`).join("\n"),
           "aiu-banner-crit"
         );
       }
@@ -934,7 +979,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
   _renderTabTendencia(v) {
     if (v.providers.length === 0) {
-      this.bodyBox.add_child(new St.Label({ text: "○ Aguardando dados do daemon…", style_class: "aiu-banner-stale" }));
+      this.bodyBox.add_child(new St.Label({ text: "○ Aguardando dados do serviço…", style_class: "aiu-banner-stale" }));
       return;
     }
 
@@ -1042,7 +1087,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
         style: "spacing: 12px;"
       });
       const rgb = active
-        ? (active.stale ? COLORS.stale : (COLORS[active.binding ? active.binding.paceStatus : "ok"] || COLORS.ok))
+        ? iconColor(active)
         : s.fallbackColor;
       row.add_child(makeIconActor(s.kind, 22, rgb));
 

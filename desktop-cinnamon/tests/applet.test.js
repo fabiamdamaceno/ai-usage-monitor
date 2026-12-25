@@ -53,7 +53,9 @@ const imports = {
 };
 
 const FakeDate = class extends Date { static now() { return now * 1000; } };
-const Applet = new Function("imports", "global", "Date", `${source}; return AiUsageMonitorApplet;`)(imports, {}, FakeDate);
+const { Applet, ...helpers } = new Function(
+  "imports", "global", "Date", `${source}; return { Applet: AiUsageMonitorApplet, worstStatus };`
+)(imports, {}, FakeDate);
 
 function win(id, remainingPercent, paceStatus = "ok", secsLeft = 9000) {
   return { id, remainingPercent, paceStatus, resetsAt: now + secsLeft, timeRemainingPercent: 50, isBinding: false };
@@ -83,6 +85,8 @@ function applet(state) {
 
 const panel = (state) => { const a = applet(state); a._renderPanel(a._computeEffectiveView()); return labels; };
 const body = (state) => { const a = applet(state); a._renderTabAgora(a._computeEffectiveView()); return labels; };
+
+test.beforeEach(() => { now = NOW; });
 
 test("shows both quotas in the panel", () => {
   assert.deepEqual(panel(payload([win("5h", 56), win("7d", 66)])), ["5h 56% · 7d 66%"]);
@@ -123,4 +127,55 @@ function renewFiveHours(weekly) {
 test("announces a renewed 5h quota only when it can be used", () => {
   assert.deepEqual(renewFiveHours(win("7d", 40)), ["Codex · 5h renovada (100%)"]);
   assert.deepEqual(renewFiveHours(win("7d", 0, "exhausted")), []);
+});
+
+test("alerts once even when the reset time wobbles around a 5-minute mark", () => {
+  const AT_MARK = 9200; // NOW + 9200 is a multiple of 300
+  const a = applet(payload([win("5h", 12, "critical", AT_MARK)]));
+  a._checkDesktopAlert();
+  for (const wobble of [-1, 1, -1]) {
+    a.payload = payload([win("5h", 11, "critical", AT_MARK + wobble)]);
+    a._checkDesktopAlert();
+  }
+  assert.equal(notes.length, 1);
+  a.payload = payload([win("5h", 10, "critical", AT_MARK + 18000)]);
+  a._checkDesktopAlert();
+  assert.equal(notes.filter((n) => n.includes("em 10%")).length, 1);
+});
+
+test("a spent week silences 5h warnings", () => {
+  const a = applet(payload([win("5h", 10, "critical"), win("7d", 0, "exhausted")]));
+  a._checkDesktopAlert();
+  assert.deepEqual(notes.map((n) => n.split(" · ")[0]), ["Codex (7d) esgotada"]);
+});
+
+test("the icon follows the worst quota", () => {
+  const worst = (...states) => helpers.worstStatus(states.map((paceStatus) => ({ paceStatus })));
+  assert.equal(worst("ok", "critical"), "critical");
+  assert.equal(worst("exhausted", "warn"), "exhausted");
+  assert.equal(worst("ok", "ok"), "ok");
+});
+
+test("says the state in words, not only in color", () => {
+  const texts = body(payload([win("5h", 10, "critical"), win("7d", 40, "warn")]));
+  assert.ok(texts.includes("crítico") && texts.includes("atenção"));
+});
+
+test("shows the age of the one provider that failed", () => {
+  const old = { id: "openai-codex", stale: true, fetchedAt: NOW - 19620, buckets: [{ windows: [win("5h", 80, "ok", -60)] }] };
+  const texts = body(payload([], { providers: [old] }));
+  assert.ok(texts.includes("⊘ lido há 5h27m"));
+  assert.ok(texts.includes("Já renovou"));
+});
+
+test("a missing login is told in plain words", () => {
+  const state = payload([], { providers: [] });
+  state.snapshot.syncState = "auth_expired";
+  assert.deepEqual(panel(state), ["Falta login"]);
+});
+
+test("names every spent provider", () => {
+  const spent = (id) => ({ id, stale: false, buckets: [{ windows: [win("5h", 100), Object.assign(win("7d", 0, "exhausted"), { isBinding: true })] }] });
+  const banner = body(payload([], { providers: [spent("openai-codex"), spent("anthropic-claude")] })).find((t) => t.includes("■"));
+  assert.ok(banner.includes("Codex") && banner.includes("Claude"));
 });
