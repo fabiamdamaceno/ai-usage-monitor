@@ -6,6 +6,8 @@ See how much is left of your **Codex**, **Gemini** and **Claude** quotas, when e
 
 ![AI Usage Monitor in the Linux panel, in the phone widget and on the watch](docs/img/aparelhos.jpg)
 
+<sub>3D scene of the devices I use it on. The screens are real captures from the same moment.</sub>
+
 The number is what is **left**. The white mark is the time left until renewal: a bar past the mark means you can keep going. Green is fine, yellow asks for attention, red is at the limit and gray is old data.
 
 > **The interface is in Portuguese only** for now. The code comments are in English.

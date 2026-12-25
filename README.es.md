@@ -6,6 +6,8 @@ Cuánto queda de tus cuotas de **Codex**, **Gemini** y **Claude**, cuándo se re
 
 ![AI Usage Monitor en la barra de Linux, en el widget del móvil y en el reloj](docs/img/aparelhos.jpg)
 
+<sub>Escena 3D de los dispositivos en los que lo uso. Las pantallas son capturas reales del mismo instante.</sub>
+
 El número es lo que **queda**. La marca blanca es el tiempo que falta para renovar: si la barra la supera, puedes seguir tranquilo. Verde está bien, amarillo pide atención, rojo está al límite y gris es un dato antiguo.
 
 > Por ahora, **la interfaz está solo en portugués**. Los comentarios del código están en inglés.

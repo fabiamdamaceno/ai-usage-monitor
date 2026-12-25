@@ -12,7 +12,7 @@ O número é o que **resta**. O traço branco marca o tempo que falta para renov
 
 ![Barra além do traço: dá para seguir. Barra antes do traço: melhor segurar](docs/img/como-ler.jpg)
 
-<sub>Aparelhos em 3D com telas reais, capturadas no mesmo instante.</sub>
+<sub>Cena em 3D dos aparelhos em que uso o projeto. As telas são capturas reais, do mesmo instante.</sub>
 
 ## Como funciona
 
