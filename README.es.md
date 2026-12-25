@@ -40,15 +40,17 @@ cd ai-usage-monitor
 
 **Por tu cuenta:**
 
+1. **En el PC:** ejecuta `scripts/install.sh`. Cada proveedor que tengas contratado debe terminar con `[ok]`; `[login]` indica que falta iniciar sesión en esa CLI. Ignora los que no uses.
+2. **Para verlo,** en Cinnamon: Configuración del sistema → Applets → AI Usage Monitor → +, o ejecuta `~/.local/bin/ai-usage-window`. Si algo no aparece, `~/.local/bin/ai-usage-daemon doctor` dice qué falta.
+3. **En el móvil (opcional):** necesitas la misma cuenta de [Tailscale](https://tailscale.com/download) en ambos, además de JDK 17 a 21 y el Android SDK para compilar la app. Un comando a la vez:
+
 ```bash
-scripts/install.sh                      # servicio y, en Cinnamon, el applet
-~/.local/bin/ai-usage-daemon doctor     # qué funciona y qué falta
-scripts/setup_tailscale.sh              # acceso desde el móvil
-scripts/install_android.sh phone        # móvil por USB; requiere JDK 17 a 21 y el Android SDK
+scripts/setup_tailscale.sh              # publica el servicio solo para tus dispositivos
+scripts/install_android.sh phone        # móvil por USB
 ~/.local/bin/ai-usage-daemon pair       # código QR que configura la app
 ```
 
-Para actualizar: `git pull && scripts/install.sh`. La [guía completa](docs/instalar-com-ia.md) (en portugués) explica el reloj, la Raspberry Pi y los problemas comunes.
+Para actualizar: `git pull && scripts/install.sh`. La [guía completa](docs/instalar-com-ia.md) (en portugués) explica el reloj, la Raspberry Pi, los problemas comunes y [cómo desinstalar](docs/instalar-com-ia.md#desinstalar).
 
 ## Qué se ha probado
 

@@ -33,36 +33,39 @@ uname -sm; systemctl --user is-system-running; command -v cargo cc curl codex ag
 
 ## 3. Instalar o serviço
 
+O serviço é instalado **na máquina que vai ler as franquias**. Se for o Raspberry Pi, leia também [raspberry-pi.md](raspberry-pi.md), avise que esse caminho ainda não foi testado em um Pi de verdade e, **nele**, clone o projeto e rode os comandos. Você pode ser aberto direto no Pi, ou usar `ssh` se a pessoa já tiver esse acesso e concordar.
+
 ```bash
 scripts/install.sh            # PC
 scripts/install.sh --server   # Raspberry Pi, sem interface
 ```
 
-**Resultado esperado:** ao fim, `[ok]` em cada provedor que a pessoa usa. Para repetir o teste: `~/.local/bin/ai-usage-daemon doctor`.
+**Resultado esperado:** ao fim, `[ok]` no serviço e em cada provedor que a pessoa usa. Para repetir o teste: `~/.local/bin/ai-usage-daemon doctor`. Ele usa a mesma configuração do serviço.
 
 | Aparece | O que fazer |
 |---|---|
 | `[falta]` | A CLI não está instalada, foi instalada depois ou mudou de pasta (acontece ao trocar a versão do Node com nvm). Rode `scripts/install.sh` de novo |
-| `[login]` | A pessoa precisa entrar na conta daquela CLI |
+| `[login]` | A pessoa precisa entrar na conta daquela CLI. Depois, a tela se atualiza em até 2 minutos, ou na hora com Sync |
+| `Serviço parado` | `systemctl --user restart ai-usage-daemon` e, se cair de novo, `journalctl --user -u ai-usage-daemon -n 30` |
 | `[erro]` com `timeout` | Máquina ocupada ou sem internet. Repita |
-| `[erro]` com `protocol` | O formato da CLI pode ter mudado. Rode o comando dela à mão e abra uma issue |
+| `[erro]` com `protocol` | O formato da CLI pode ter mudado. Compare com [formatos-das-clis.md](formatos-das-clis.md), que traz o comando de cada uma. Só abra uma issue se a pessoa autorizar, depois de ela revisar o texto: a saída pode ter dados da conta |
 
 Se o instalador sugerir `loginctl enable-linger`, peça permissão e rode. Sem isso, o Pi só coleta com alguém logado.
 
-**No Cinnamon:** Configurações do Sistema → Applets → AI Usage Monitor → adicionar. Outros ambientes não têm applet. A janela `desktop-cinnamon/window/ai_usage_window.py` pode funcionar neles, com GTK3 e PyGObject, mas não foi testada.
+**No Cinnamon:** Configurações do Sistema → Applets → AI Usage Monitor → +. A janela abre com `~/.local/bin/ai-usage-window`. Outros ambientes não têm applet. Neles, a janela `desktop-cinnamon/window/ai_usage_window.py` pode funcionar neles, com GTK3 e PyGObject, mas não foi testada.
 
 ## 4. Celular
 
 1. No servidor e no celular, entrar na **mesma conta** do Tailscale (https://tailscale.com/download).
 2. **A pessoa** roda `scripts/setup_tailscale.sh` em um terminal dela, no servidor: o script pede a senha do `sudo` e, na primeira vez, login no navegador. Se já houver outra coisa publicada na porta 443, ele para e sugere outra.
 3. Em uma máquina com JDK 17 a 21 e o Android SDK (veja abaixo), com o celular no cabo e a depuração USB autorizada: `scripts/install_android.sh phone`.
-4. **A pessoa** roda `~/.local/bin/ai-usage-daemon pair` no servidor, aponta a câmera para o QR code, abre o app e toca em **Salvar e testar**. Se a câmera não abrir o app, ela pode digitar endereço e token em Ajustes.
+4. **A pessoa** roda `~/.local/bin/ai-usage-daemon pair` no servidor, aponta a câmera para o QR code, abre o app e toca em **Salvar e testar**. O endereço certo é descoberto sozinho, inclusive em outra porta. Se a câmera não abrir o app, ela digita em Ajustes o endereço mostrado abaixo do QR code e o token, que está em `~/.config/ai-usage-monitor/api.token`. Ela abre esse arquivo em um editor ou terminal dela, fora da conversa com a IA.
 
 **Android SDK:** o mais fácil é instalar o [Android Studio](https://developer.android.com/studio) e abri-lo uma vez. Só pelo terminal, baixe as [command line tools](https://developer.android.com/studio#command-line-tools-only) e rode `sdkmanager "platform-tools" "platforms;android-36"`. As licenças são da pessoa: ela lê e aceita com `sdkmanager --licenses`. Se o SDK não estiver em `~/Android/Sdk`, defina `ANDROID_HOME`.
 
 O app é assinado com a chave de desenvolvimento da máquina que o compila. Serve para uso próprio; não distribua esse APK.
 
-**Resultado esperado:** "Conectado · N provedores". Depois disso, o cabo não é mais necessário.
+**Resultado esperado:** "Conectado · N provedores" e, em seguida, o pedido do Android para enviar notificações. Depois disso, o cabo não é mais necessário.
 
 Para o widget: segurar a tela inicial → Widgets → AI Usage Monitor. Se ele parar de atualizar, seguir "Libere a bateria" em Ajustes.
 

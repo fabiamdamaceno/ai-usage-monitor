@@ -40,11 +40,28 @@ cd ai-usage-monitor
 
 **Por conta própria**, em um Linux com systemd, Rust 1.85 ou mais novo, compilador C, curl e ao menos uma das CLIs já logada:
 
+#### 1. No PC
+
 ```bash
-scripts/install.sh                      # serviço e, no Cinnamon, o applet
-~/.local/bin/ai-usage-daemon doctor     # mostra o que está funcionando e o que falta
-scripts/setup_tailscale.sh              # acesso pelo celular
-scripts/install_android.sh phone        # celular no cabo USB
+scripts/install.sh
+```
+
+Ao fim, cada provedor que você assina deve aparecer com `[ok]`. Se aparecer `[login]`, entre na conta com o comando indicado; a tela se atualiza em até 2 minutos. Ignore os que você não usa.
+
+**Para ver o resultado**, no Cinnamon:
+
+- **Na barra:** Configurações do Sistema → Applets → AI Usage Monitor → +
+- **Em uma janela:** `~/.local/bin/ai-usage-window`
+
+Algo não apareceu? `~/.local/bin/ai-usage-daemon doctor` diz o que falta.
+
+#### 2. No celular (opcional)
+
+Precisa de uma conta no [Tailscale](https://tailscale.com/download), a mesma no PC e no celular, e do [Android SDK com JDK 17 a 21](docs/instalar-com-ia.md#4-celular) para compilar o app. Um comando de cada vez:
+
+```bash
+scripts/setup_tailscale.sh              # publica o serviço só para os seus aparelhos
+scripts/install_android.sh phone        # com o celular no cabo USB
 ~/.local/bin/ai-usage-daemon pair       # QR code que configura o app
 ```
 
@@ -59,6 +76,10 @@ scripts/install_android.sh phone        # se o app mudou; o relógio, com watch 
 ```
 
 Não mova nem apague esta pasta: o applet é lido daqui. Depois de atualizar, recarregue o applet ou entre de novo na sessão.
+
+### Desinstalar
+
+Os comandos estão no [guia](docs/instalar-com-ia.md#desinstalar).
 
 ## O que foi testado
 

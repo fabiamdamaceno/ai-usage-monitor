@@ -40,15 +40,17 @@ cd ai-usage-monitor
 
 **On your own:**
 
+1. **On the PC:** run `scripts/install.sh`. Every provider you subscribe to should end with `[ok]`; `[login]` means that CLI needs you to sign in. Ignore the ones you do not use.
+2. **See it,** on Cinnamon: System Settings → Applets → AI Usage Monitor → +, or run `~/.local/bin/ai-usage-window`. If something is missing, `~/.local/bin/ai-usage-daemon doctor` tells you what.
+3. **On the phone (optional):** you need the same [Tailscale](https://tailscale.com/download) account on both, plus JDK 17 to 21 and the Android SDK to build the app. One command at a time:
+
 ```bash
-scripts/install.sh                      # service and, on Cinnamon, the applet
-~/.local/bin/ai-usage-daemon doctor     # what works and what is missing
-scripts/setup_tailscale.sh              # access from the phone
-scripts/install_android.sh phone        # phone on USB; needs JDK 17 to 21 and the Android SDK
+scripts/setup_tailscale.sh              # publishes the service to your own devices only
+scripts/install_android.sh phone        # phone on USB
 ~/.local/bin/ai-usage-daemon pair       # QR code that sets up the app
 ```
 
-To update: `git pull && scripts/install.sh`. The [full guide](docs/instalar-com-ia.md) (in Portuguese) covers the watch, the Raspberry Pi and common problems.
+To update: `git pull && scripts/install.sh`. The [full guide](docs/instalar-com-ia.md) (in Portuguese) covers the watch, the Raspberry Pi, common problems and [uninstalling](docs/instalar-com-ia.md#desinstalar).
 
 ## What was tested
 
