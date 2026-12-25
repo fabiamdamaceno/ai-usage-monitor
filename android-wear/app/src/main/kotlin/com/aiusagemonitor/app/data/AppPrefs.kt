@@ -1,6 +1,7 @@
 package com.aiusagemonitor.app.data
 
 import android.content.Context
+import com.aiusagemonitor.shared.domain.RenewalRule
 
 class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("ai_usage_monitor_prefs", Context.MODE_PRIVATE)
@@ -47,6 +48,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getInt("watch_push_digest", 0) to prefs.getLong("watch_push_at", 0L)
         set(value) = prefs.edit().putInt("watch_push_digest", value.first).putLong("watch_push_at", value.second).apply()
 
+    /** The system permission is requested once, right after connecting; later only from Settings. */
+    var askedForNotifications: Boolean
+        get() = prefs.getBoolean("asked_for_notifications", false)
+        set(value) = prefs.edit().putBoolean("asked_for_notifications", value).apply()
+
     // Focused notification preferences (zero spam by default)
     var notifyOnReset: Boolean
         get() = prefs.getBoolean("notify_on_reset", true)
@@ -63,8 +69,12 @@ class AppPrefs(context: Context) {
     /** Returns true only the first time [key] is seen. Keys start with the cycle's reset time. */
     fun claimNotification(key: String, resetsAt: Long, nowEpochSec: Long): Boolean {
         val fired = prefs.getStringSet(FIRED_KEYS, emptySet()).orEmpty()
+        val alreadyFired = fired.any {
+            it.substringAfter('|') == key &&
+                RenewalRule.isSameCycle(it.substringBefore('|').toLongOrNull() ?: 0L, resetsAt)
+        }
+        if (alreadyFired) return false
         val entry = "$resetsAt|$key"
-        if (entry in fired) return false
         val current = fired.filterTo(mutableSetOf(entry)) {
             (it.substringBefore('|').toLongOrNull() ?: 0L) > nowEpochSec - KEEP_FIRED_SECS
         }

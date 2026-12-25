@@ -248,7 +248,7 @@ fun SettingsScreen(
                 }
 
                 NotifSwitchRow(
-                    title = "Reset concluído (5h e 7d)",
+                    title = "Franquia renovada (5h e 7d)",
                     subtitle = "Avisa na hora em que a franquia renovar",
                     checked = notifyReset,
                     palette = palette,

@@ -36,6 +36,22 @@ class BackgroundRulesTest {
         assertFalse(RenewalRule.shouldAnnounce(after, after, provider(after)))
     }
 
+    @Test
+    fun theSameResetAFewSecondsApartIsOneCycle() {
+        // 1_800 is a multiple of 300: rounding used to split this pair in two
+        assertTrue(RenewalRule.isSameCycle(1_799L, 1_800L))
+        assertFalse(RenewalRule.isSameCycle(1_800L, 1_800L + 18_000L))
+    }
+
+    @Test
+    fun aSpentWeekSilencesFiveHourWarnings() {
+        val five = window("5h", 10.0, 1_000L, PaceStatus.CRITICAL)
+        val spent = window("7d", 0.0, 90_000L, PaceStatus.EXHAUSTED)
+        assertTrue(RenewalRule.shouldWarn(five, provider(five, window("7d", 40.0, 90_000L))))
+        assertFalse(RenewalRule.shouldWarn(five, provider(five, spent)))
+        assertTrue(RenewalRule.shouldWarn(spent, provider(five, spent)))
+    }
+
     private fun plan(server: Boolean = true, widget: Boolean = true, watch: Boolean = false, failures: Int = 0) =
         BackgroundSyncPlan.of(server, widget, watch, intervalMins = 2, failuresInARow = failures)
 

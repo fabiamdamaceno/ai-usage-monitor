@@ -23,6 +23,7 @@ import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.theme.ThemeTokens
@@ -149,7 +150,11 @@ class AiUsageTileService : TileService() {
             .build()
 
         val needleAt = if (stale) null else PaceEngine.liveTimeRemainingPercent(main, now)
+        val spoken = ModifiersBuilders.Semantics.Builder()
+            .setContentDescription(QuotaText.describe(prov, main, now, stale))
+            .build()
         return Column.Builder()
+            .setModifiers(ModifiersBuilders.Modifiers.Builder().setSemantics(spoken).build())
             .addContent(header)
             .addContent(bar(main.remainingPercent, needleAt, mainColor, scale))
             .build()

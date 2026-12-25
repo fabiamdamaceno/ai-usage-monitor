@@ -1,9 +1,13 @@
 package com.aiusagemonitor.app.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +54,7 @@ import com.aiusagemonitor.app.ui.theme.AiUsageMonitorTheme
 import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.app.widget.AiUsageGlanceWidget
 import com.aiusagemonitor.shared.model.ClientStatePayload
+import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.network.normalizeServerUrl
 import com.aiusagemonitor.shared.network.serverUrlProblem
 import kotlinx.coroutines.launch
@@ -93,6 +98,16 @@ class MainActivity : ComponentActivity() {
             var isSyncing by remember { mutableStateOf(false) }
             var connMsg by remember { mutableStateOf<String?>(null) }
 
+            val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+            // The alert switches start on, so ask as soon as there is something to alert about
+            fun askForNotificationsOnce() {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+                if (repo.prefs.askedForNotifications || QuotaNotifier.hasPermission(applicationContext)) return
+                repo.prefs.askedForNotifications = true
+                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+
             fun triggerSync(remoteRefresh: Boolean) {
                 scope.launch {
                     isSyncing = true
@@ -101,6 +116,7 @@ class MainActivity : ComponentActivity() {
                     AiUsageGlanceWidget().updateAll(applicationContext)
                     WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
                     isSyncing = false
+                    if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
                 }
             }
 
@@ -201,6 +217,7 @@ class MainActivity : ComponentActivity() {
                                         AiUsageGlanceWidget().updateAll(applicationContext)
                                         WearSyncBridge.pushConfigToWatch(applicationContext, u, t)
                                         WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
+                                        if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
                                     }
                                 },
                                 onChangeTheme = { m ->

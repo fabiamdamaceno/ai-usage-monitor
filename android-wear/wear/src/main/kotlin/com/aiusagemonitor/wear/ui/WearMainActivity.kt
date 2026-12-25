@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -41,13 +45,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
@@ -58,6 +66,7 @@ import com.aiusagemonitor.wear.data.WearSnapshotStore
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -123,7 +132,7 @@ private fun WearAppScreen(
     sync: SyncStatus,
     onSync: () -> Unit,
 ) {
-    val now = System.currentTimeMillis() / 1000L
+    val now = rememberLiveNow()
     val snap = payload?.snapshot
     val state = if (snap != null) PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now) else SyncState.UNCONFIGURED
     val stale = PaceEngine.isStale(state)
@@ -196,6 +205,22 @@ private fun WearAppScreen(
     }
 }
 
+/** Current time, refreshed while the app is visible so an old reading cannot keep looking new. */
+@Composable
+private fun rememberLiveNow(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis() / 1000L
+                delay(30_000L)
+            }
+        }
+    }
+    return now
+}
+
 @Composable
 private fun EmptyState(scale: DesignScale, modifier: Modifier) {
     Column(
@@ -235,6 +260,7 @@ private fun ProviderBand(
     val main = secondary?.takeIf { swapped } ?: headline
     val other = if (main === headline) secondary else headline
     val mainColor = paceColor(main.paceStatus, stale)
+    val spoken = QuotaText.describe(prov, main, now, stale)
     val mainPct = main.remainingPercent.roundToInt()
     val otherPct = other?.remainingPercent?.roundToInt()
     val resetText = PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
@@ -252,12 +278,13 @@ private fun ProviderBand(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(scale.dp(68f)),
+                .height(scale.dp(68f))
+                .clearAndSetSemantics { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(id = prov.kind.iconRes),
-                contentDescription = prov.shortName,
+                contentDescription = null,
                 tint = mainColor,
                 modifier = Modifier.size(scale.dp(44f)),
             )

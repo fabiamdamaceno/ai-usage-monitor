@@ -80,7 +80,7 @@ fun TrendScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Aguardando leituras do daemon para exibir a curva burn-down.",
+                    text = "Aguardando leituras do servidor para mostrar o gráfico.",
                     color = palette.textMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,

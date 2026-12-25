@@ -1,5 +1,6 @@
 package com.aiusagemonitor.shared
 
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.model.QuotaBucket
@@ -28,6 +29,21 @@ class HeadlineWindowTest {
         assertEquals("5h", normal.headlineWindow?.id)
         assertEquals("7d", normal.secondaryWindow?.id)
         assertNull(provider(window("5h", PaceStatus.OK)).secondaryWindow)
+    }
+
+    @Test
+    fun worstStatusLooksAtEveryQuota() {
+        assertEquals(PaceStatus.CRITICAL, provider(window("5h", PaceStatus.OK), window("7d", PaceStatus.CRITICAL)).worstStatus)
+        assertEquals(PaceStatus.EXHAUSTED, provider(window("5h", PaceStatus.EXHAUSTED), window("7d", PaceStatus.WARN)).worstStatus)
+        assertEquals(PaceStatus.OK, provider(window("5h", PaceStatus.OK)).worstStatus)
+    }
+
+    @Test
+    fun describesAQuotaWithoutRelyingOnColor() {
+        val win = QuotaWindow("5h", 300, 90.0, 10.0, 14_340L, 0L, 80.0, -70.0, PaceStatus.CRITICAL)
+        val prov = provider(win)
+        assertEquals("Codex, 5 horas, restam 10%, crítico, renova em 3h59m", QuotaText.describe(prov, win, 0L, false))
+        assertEquals("Codex, 5 horas, restam 10%, dado antigo, já renovou", QuotaText.describe(prov, win, 20_000L, true))
     }
 
     @Test

@@ -19,22 +19,34 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.aiusagemonitor.app.ui.components.ProviderIcon
 import com.aiusagemonitor.app.ui.components.TickBar40
 import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.app.ui.theme.colorFor
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.model.SyncState
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * Home screen:
@@ -51,7 +63,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onEnablePreview: () -> Unit,
 ) {
-    val now = System.currentTimeMillis() / 1000L
+    val now = rememberLiveNow()
     val snap = payload?.snapshot
     val state = if (snap != null) {
         PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now)
@@ -105,7 +117,7 @@ fun HomeScreen(
 
         if (isSimulatedPreview) {
             StatusBanner(
-                text = "Modo demonstração (dados simulados) — configure o daemon em Ajustes",
+                text = "Modo demonstração (dados simulados) — configure o servidor em Ajustes",
                 borderColor = palette.focus,
                 textColor = palette.focus,
                 palette = palette,
@@ -163,11 +175,15 @@ fun HomeScreen(
             }
             StatusBanner(listOfNotNull(msg, snap?.errorMessage).joinToString("\n"), palette.stale, palette.textSecondary, palette)
         } else {
-            val exh = providers.firstOrNull { !it.stale && it.bindingWindow?.paceStatus == PaceStatus.EXHAUSTED }
-            if (exh != null && exh.bindingWindow != null) {
-                val secs = PaceEngine.liveSecondsUntilReset(exh.bindingWindow!!, now)
+            val spent = providers.filter { !it.stale }.mapNotNull { prov ->
+                prov.bindingWindow?.takeIf { it.paceStatus == PaceStatus.EXHAUSTED }?.let { win ->
+                    val left = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now))
+                    "■ ${prov.shortName} (${win.id}) esgotado · renova em $left"
+                }
+            }
+            if (spent.isNotEmpty()) {
                 StatusBanner(
-                    text = "■ ${exh.shortName} (${exh.bindingWindow!!.id}) esgotado · renova em ${PaceEngine.formatCountdown(secs)}",
+                    text = spent.joinToString("\n"),
                     borderColor = palette.critical,
                     textColor = palette.critical,
                     palette = palette,
@@ -187,7 +203,7 @@ fun HomeScreen(
             text = if (stale) {
                 "⊘ Sem dados novos ${PaceEngine.formatAge(ageSecs)}"
             } else {
-                "Atualizado ${PaceEngine.formatAge(ageSecs)} · 1 traço = 2,5% · | = tempo"
+                "Atualizado ${PaceEngine.formatAge(ageSecs)} · traço branco = tempo que falta"
             },
             color = palette.textMuted,
             fontFamily = FontFamily.Monospace,
@@ -195,6 +211,22 @@ fun HomeScreen(
             modifier = Modifier.padding(top = 2.dp),
         )
     }
+}
+
+/** Current time, refreshed while the screen is visible so ages and countdowns do not freeze. */
+@Composable
+private fun rememberLiveNow(): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                now = System.currentTimeMillis() / 1000L
+                delay(5_000L)
+            }
+        }
+    }
+    return now
 }
 
 @Composable
@@ -229,7 +261,7 @@ private fun ProviderMinimalCard(
     compact: Boolean,
     palette: AppPalette,
 ) {
-    val iconColor = palette.colorFor(prov.bindingWindow?.paceStatus ?: PaceStatus.OK, stale)
+    val iconColor = palette.colorFor(prov.worstStatus, stale)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = palette.bgSurface,
@@ -264,7 +296,11 @@ private fun ProviderMinimalCard(
                 val secsLeft = PaceEngine.liveSecondsUntilReset(win, now)
                 val timeRemPct = PaceEngine.liveTimeRemainingPercent(win, now)
                 val wColor = palette.colorFor(win.paceStatus, stale)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val spoken = QuotaText.describe(prov, win, now, stale)
+                Column(
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -287,9 +323,19 @@ private fun ProviderMinimalCard(
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                             )
+                            QuotaText.statusWord(win.paceStatus, stale)?.let { word ->
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = word,
+                                    color = wColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                )
+                            }
                         }
                         Text(
-                            text = if (secsLeft <= 0L) "Resetando…" else "Reset ${PaceEngine.formatCountdown(secsLeft)}",
+                            text = QuotaText.renewal(secsLeft, stale),
                             color = palette.textSecondary,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,

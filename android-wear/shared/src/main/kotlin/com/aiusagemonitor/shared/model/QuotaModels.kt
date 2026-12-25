@@ -109,6 +109,11 @@ data class ProviderQuotaSnapshot(
     val secondaryWindow: QuotaWindow?
         get() = (if (isWeeklyExhausted) window5h else window7d)?.takeIf { it.id != headlineWindow?.id }
 
+    /** The most serious state among the quotas, so the icon never looks fine while one is running out. */
+    val worstStatus: PaceStatus
+        get() = listOf(PaceStatus.EXHAUSTED, PaceStatus.CRITICAL, PaceStatus.WARN)
+            .firstOrNull { status -> primaryBucketWindows.any { it.paceStatus == status } } ?: PaceStatus.OK
+
     val bindingWindow: QuotaWindow?
         get() = primaryBucketWindows.firstOrNull { it.isBinding } ?: primaryBucketWindows.firstOrNull()
 }

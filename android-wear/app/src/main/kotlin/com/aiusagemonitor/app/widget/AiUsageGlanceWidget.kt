@@ -42,14 +42,15 @@ import com.aiusagemonitor.app.sync.QuotaSyncWorker
 import com.aiusagemonitor.app.ui.MainActivity
 import com.aiusagemonitor.app.ui.components.ProviderIconBitmapRenderer
 import com.aiusagemonitor.app.ui.components.TickBarBitmapRenderer
-import com.aiusagemonitor.shared.theme.statusColorArgb
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.model.QuotaWindow
 import com.aiusagemonitor.shared.model.SyncState
+import com.aiusagemonitor.shared.theme.statusColorArgb
 import kotlin.math.roundToInt
 
 private const val MAX_PROVIDERS = 3
@@ -187,13 +188,15 @@ private fun Layout1x1(
 ) {
     val win = prov.bindingWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
-    val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 48)
+    val iconArgb = statusColorArgb(prov.worstStatus, stale, dark)
+    val spoken = QuotaText.describe(prov, win, now, stale)
+    val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 48)
     val secs = PaceEngine.liveSecondsUntilReset(win, now)
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
             provider = ImageProvider(iconBmp),
-            contentDescription = prov.shortName,
+            contentDescription = spoken,
             modifier = GlanceModifier.size(18.dp),
         )
         Spacer(GlanceModifier.height(2.dp))
@@ -223,7 +226,9 @@ private fun Layout2x1(
 ) {
     val win = prov.headlineWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
-    val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
+    val iconArgb = statusColorArgb(prov.worstStatus, stale, dark)
+    val spoken = QuotaText.describe(prov, win, now, stale)
+    val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
     val barBmp = TickBarBitmapRenderer.render(
         remainingPercent = win.remainingPercent,
         timeRemainingPercent = PaceEngine.liveTimeRemainingPercent(win, now),
@@ -241,7 +246,7 @@ private fun Layout2x1(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(provider = ImageProvider(iconBmp), contentDescription = prov.shortName, modifier = GlanceModifier.size(16.dp))
+            Image(provider = ImageProvider(iconBmp), contentDescription = spoken, modifier = GlanceModifier.size(16.dp))
             Spacer(GlanceModifier.width(6.dp))
             Text(
                 text = "${win.id} ${win.remainingPercent.roundToInt()}%",
@@ -285,13 +290,16 @@ private fun LayoutWide1Row(
             if (idx > 0) Spacer(GlanceModifier.width(8.dp))
             val main = prov.headlineWindow
             val other = prov.secondaryWindow
-            val argb = statusColorArgb(main?.paceStatus ?: PaceStatus.OK, stale || prov.stale, dark)
-            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
+            val old = stale || prov.stale
+            val argb = statusColorArgb(main?.paceStatus ?: PaceStatus.OK, old, dark)
+            val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
+            val spoken = if (main != null) QuotaText.describe(prov, main, now, old) else prov.shortName
+            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
             Row(
                 modifier = GlanceModifier.defaultWeight(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(provider = ImageProvider(iconBmp), contentDescription = prov.shortName, modifier = GlanceModifier.size(16.dp))
+                Image(provider = ImageProvider(iconBmp), contentDescription = spoken, modifier = GlanceModifier.size(16.dp))
                 Spacer(GlanceModifier.width(6.dp))
                 Column {
                     Text(
@@ -333,13 +341,16 @@ private fun Layout2x2(
         providers.forEachIndexed { idx, prov ->
             if (idx > 0 && !fillHeight) Spacer(GlanceModifier.height(10.dp))
             val win = prov.headlineWindow ?: return@forEachIndexed
-            val argb = statusColorArgb(win.paceStatus, stale || prov.stale, dark)
-            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 44)
+            val old = stale || prov.stale
+            val argb = statusColorArgb(win.paceStatus, old, dark)
+            val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
+            val spoken = QuotaText.describe(prov, win, now, old)
+            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
             val barBmp = TickBarBitmapRenderer.render(
                 remainingPercent = win.remainingPercent,
                 timeRemainingPercent = PaceEngine.liveTimeRemainingPercent(win, now),
                 statusColorArgb = argb,
-                stale = stale || prov.stale,
+                stale = old,
                 ticks = 20,
                 widthPx = 360,
                 heightPx = 36,
@@ -347,7 +358,7 @@ private fun Layout2x2(
             )
             ProviderBlock(fillHeight) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(provider = ImageProvider(iconBmp), contentDescription = prov.shortName, modifier = GlanceModifier.size(16.dp))
+                    Image(provider = ImageProvider(iconBmp), contentDescription = spoken, modifier = GlanceModifier.size(16.dp))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(
                         text = "${win.remainingPercent.roundToInt()}%",
@@ -406,13 +417,16 @@ private fun LayoutWideRows(
             if (idx > 0 && !fillHeight) Spacer(GlanceModifier.height(9.dp))
             val main = prov.headlineWindow ?: return@forEachIndexed
             val other = prov.secondaryWindow
-            val argb = statusColorArgb(main.paceStatus, stale || prov.stale, dark)
-            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, argb, 48)
+            val old = stale || prov.stale
+            val argb = statusColorArgb(main.paceStatus, old, dark)
+            val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
+            val spoken = QuotaText.describe(prov, main, now, old)
+            val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 48)
             val barBmp = TickBarBitmapRenderer.render(
                 remainingPercent = main.remainingPercent,
                 timeRemainingPercent = PaceEngine.liveTimeRemainingPercent(main, now),
                 statusColorArgb = argb,
-                stale = stale || prov.stale,
+                stale = old,
                 ticks = tickCount,
                 widthPx = barWidthPx,
                 heightPx = 40,
@@ -420,6 +434,8 @@ private fun LayoutWideRows(
             )
             fun countdown(w: QuotaWindow) = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w, now)).replace(" ", "")
             val rightMeta = when {
+                // Only this provider failed, so the age at the bottom does not apply to it
+                prov.stale && !stale -> "⊘ ${PaceEngine.formatAge(now - prov.fetchedAt)}"
                 other == null -> countdown(main)
                 prov.isWeeklyExhausted -> "${countdown(main)} · ${other.id} ${other.remainingPercent.roundToInt()}%"
                 else -> "${countdown(main)} · ${countdown(other)} ${other.remainingPercent.roundToInt()}%"
@@ -427,7 +443,7 @@ private fun LayoutWideRows(
 
             ProviderBlock(fillHeight) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Image(provider = ImageProvider(iconBmp), contentDescription = prov.shortName, modifier = GlanceModifier.size(16.dp))
+                    Image(provider = ImageProvider(iconBmp), contentDescription = spoken, modifier = GlanceModifier.size(16.dp))
                     Spacer(GlanceModifier.width(6.dp))
                     if (isExtraWide) {
                         Text(

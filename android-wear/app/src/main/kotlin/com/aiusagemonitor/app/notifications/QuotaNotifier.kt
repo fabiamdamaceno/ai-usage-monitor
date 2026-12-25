@@ -81,10 +81,8 @@ object QuotaNotifier {
         val prevByProvider = previous?.snapshot?.providers.orEmpty().associateBy { it.id }
 
         fun postOnce(kind: String, prov: ProviderQuotaSnapshot, win: QuotaWindow, channelId: String, title: String, body: String) {
-            // The same reset is reported a few seconds apart on each read, so round it
-            val cycle = (win.resetsAt / 300L) * 300L
             val key = "${prov.id}:${win.id}:$kind"
-            if (prefs.claimNotification(key, cycle, now)) {
+            if (prefs.claimNotification(key, win.resetsAt, now)) {
                 post(context, channelId, notifId = key.hashCode(), title, body)
             }
         }
@@ -101,6 +99,7 @@ object QuotaNotifier {
                     val label = if (win.id == "7d") "7 dias" else win.id
                     postOnce("reset", prov, win, CHANNEL_RESET, "${prov.shortName} · $label renovada", "$left disponíveis para uso.")
                 }
+                if (!RenewalRule.shouldWarn(win, prov)) continue
                 when (win.paceStatus) {
                     PaceStatus.EXHAUSTED -> if (prefs.notifyOnCriticalOrExhausted) {
                         postOnce("exhausted", prov, win, CHANNEL_ALERTS, "${prov.shortName} · Franquia ${win.id} esgotada", "0% restante · $renews.")
