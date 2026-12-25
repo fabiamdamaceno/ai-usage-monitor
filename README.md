@@ -4,15 +4,13 @@
 
 Quanto resta das suas franquias do **Codex**, **Gemini** e **Claude**, quando cada uma renova e se o seu ritmo cabe até lá. Aparece na barra do Linux, na tela inicial do Android e no relógio.
 
-<p align="center">
-  <img src="docs/img/desktop.png" width="280" alt="Janela no Linux com as barras de 5 horas e 7 dias de cada provedor">
-  &nbsp;
-  <img src="docs/img/celular.png" width="230" alt="App no celular com os três provedores e um aviso de franquia esgotada">
-  &nbsp;
-  <img src="docs/img/relogio.png" width="230" alt="App no relógio com três faixas: Codex esgotado, Gemini com 82% e Claude com 69%">
-</p>
+![AI Usage Monitor aberto em um notebook, um celular e um relógio](docs/img/aparelhos.jpg)
 
 O número é o que **resta**. O traço branco marca o tempo que falta para renovar: barra além do traço significa ritmo tranquilo. Verde está bem, amarelo pede atenção, vermelho está no limite e cinza é dado antigo.
+
+![Barra além do traço: dá para seguir. Barra antes do traço: melhor segurar](docs/img/como-ler.jpg)
+
+<sub>Montagem com telas reais do app, capturadas em momentos diferentes.</sub>
 
 ## Como funciona
 
