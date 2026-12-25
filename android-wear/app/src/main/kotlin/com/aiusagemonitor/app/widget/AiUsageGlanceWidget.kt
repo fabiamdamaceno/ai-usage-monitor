@@ -2,6 +2,9 @@ package com.aiusagemonitor.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,6 +22,7 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -52,6 +56,8 @@ import com.aiusagemonitor.shared.model.QuotaWindow
 import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.theme.statusColorArgb
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val MAX_PROVIDERS = 3
 
@@ -80,16 +86,27 @@ class AiUsageGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repo = SnapshotRepository(context)
-        val payload = repo.loadCached()
-        val filter = repo.prefs.widgetProviderFilter
-        val dark = repo.prefs.themeMode != "light"
 
         provideContent {
+            // Glance keeps this composition alive for a while and only recomposes it on the next
+            // update, so the data has to be read here: outside, a second reading would be ignored
+            val current by version.collectAsState()
+            val payload = remember(current) { repo.loadCached() }
             WidgetRoot(
                 payload = payload,
-                providerFilter = filter,
-                dark = dark,
+                providerFilter = repo.prefs.widgetProviderFilter,
+                dark = repo.prefs.themeMode != "light",
             )
+        }
+    }
+
+    companion object {
+        private val version = MutableStateFlow(0)
+
+        /** Redraws every placed widget with the last saved reading and settings. */
+        suspend fun refresh(context: Context) {
+            version.update { it + 1 }
+            AiUsageGlanceWidget().updateAll(context)
         }
     }
 }

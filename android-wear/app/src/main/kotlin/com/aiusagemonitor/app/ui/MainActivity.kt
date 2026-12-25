@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -113,7 +112,7 @@ class MainActivity : ComponentActivity() {
                     isSyncing = true
                     val synced = repo.syncFromDaemon(triggerRemoteRefresh = remoteRefresh)
                     payload = synced
-                    AiUsageGlanceWidget().updateAll(applicationContext)
+                    AiUsageGlanceWidget.refresh(applicationContext)
                     WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
                     isSyncing = false
                     if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
@@ -171,7 +170,7 @@ class MainActivity : ComponentActivity() {
                                     repo.prefs.useSimulatedPreview = true
                                     previewEnabled = true
                                     payload = repo.loadCached()
-                                    scope.launch { AiUsageGlanceWidget().updateAll(applicationContext) }
+                                    scope.launch { AiUsageGlanceWidget.refresh(applicationContext) }
                                 },
                             )
                             AppTab.TENDENCIA -> TrendScreen(
@@ -185,7 +184,7 @@ class MainActivity : ComponentActivity() {
                                 onChangeWidgetFilter = { f ->
                                     repo.prefs.widgetProviderFilter = f
                                     widgetFilter = f
-                                    scope.launch { AiUsageGlanceWidget().updateAll(applicationContext) }
+                                    scope.launch { AiUsageGlanceWidget.refresh(applicationContext) }
                                 },
                             )
                             AppTab.AJUSTES -> SettingsScreen(
@@ -214,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                         connMsg = repo.testConnection(u, t)
                                         val synced = repo.syncFromDaemon(triggerRemoteRefresh = false)
                                         payload = synced
-                                        AiUsageGlanceWidget().updateAll(applicationContext)
+                                        AiUsageGlanceWidget.refresh(applicationContext)
                                         WearSyncBridge.pushConfigToWatch(applicationContext, u, t)
                                         WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
                                         if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
@@ -223,13 +222,13 @@ class MainActivity : ComponentActivity() {
                                 onChangeTheme = { m ->
                                     repo.prefs.themeMode = m
                                     themeMode = m
-                                    scope.launch { AiUsageGlanceWidget().updateAll(applicationContext) }
+                                    scope.launch { AiUsageGlanceWidget.refresh(applicationContext) }
                                 },
                                 onTogglePreview = { enabled ->
                                     repo.prefs.useSimulatedPreview = enabled
                                     previewEnabled = enabled
                                     payload = repo.loadCached()
-                                    scope.launch { AiUsageGlanceWidget().updateAll(applicationContext) }
+                                    scope.launch { AiUsageGlanceWidget.refresh(applicationContext) }
                                 },
                                 onToggleNotifyReset = { enabled ->
                                     repo.prefs.notifyOnReset = enabled

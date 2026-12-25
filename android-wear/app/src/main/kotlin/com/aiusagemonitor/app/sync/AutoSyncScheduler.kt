@@ -10,7 +10,6 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
-import androidx.glance.appwidget.updateAll
 import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.app.data.SnapshotRepository
 import com.aiusagemonitor.app.widget.AiUsageGlanceWidget
@@ -92,12 +91,12 @@ class AutoSyncAlarmReceiver : BroadcastReceiver() {
                     val repo = SnapshotRepository(appCtx)
                     if (repo.prefs.daemonUrl.isNotBlank()) {
                         val payload = repo.syncFromDaemon(triggerRemoteRefresh = false)
-                        AiUsageGlanceWidget().updateAll(appCtx)
+                        AiUsageGlanceWidget.refresh(appCtx)
                         WearSyncBridge.pushSnapshotToWatch(appCtx, payload, onlyIfChanged = true)
                     }
                 } else {
                     // Still refresh widget clock/staleness badge when offline
-                    AiUsageGlanceWidget().updateAll(appCtx)
+                    AiUsageGlanceWidget.refresh(appCtx)
                 }
             } catch (_: Throwable) {
                 // Keep alarm chain alive even on transient errors

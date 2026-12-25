@@ -1,7 +1,6 @@
 package com.aiusagemonitor.app.sync
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -24,7 +23,7 @@ class QuotaSyncWorker(
         val repo = SnapshotRepository(applicationContext)
         val triggerRemote = inputData.getBoolean(KEY_TRIGGER_REMOTE, false)
         val payload = repo.syncFromDaemon(triggerRemoteRefresh = triggerRemote)
-        AiUsageGlanceWidget().updateAll(applicationContext)
+        AiUsageGlanceWidget.refresh(applicationContext)
         WearSyncBridge.pushSnapshotToWatch(applicationContext, payload, onlyIfChanged = !triggerRemote)
         AutoSyncScheduler.scheduleNext(applicationContext)
         return Result.success()
