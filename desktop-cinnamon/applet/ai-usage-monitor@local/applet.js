@@ -58,19 +58,20 @@ function statusKey(status, stale) {
   return "ok";
 }
 
-function providerShortName(id) {
+function providerShortName(id, displayName) {
   const k = String(id || "").toLowerCase();
   if (k.includes("codex") || k.includes("openai")) return "Codex";
   if (k.includes("gemini") || k.includes("antigravity")) return "Gemini";
   if (k.includes("claude") || k.includes("anthropic")) return "Claude";
-  return id;
+  return displayName || id;
 }
 
 function providerIconKind(id) {
   const k = String(id || "").toLowerCase();
   if (k.includes("codex") || k.includes("openai")) return "codex";
   if (k.includes("gemini") || k.includes("antigravity")) return "gemini";
-  return "claude";
+  if (k.includes("claude") || k.includes("anthropic")) return "claude";
+  return "unknown";
 }
 
 function roundRect(cr, x, y, w, h, r) {
@@ -121,6 +122,13 @@ function drawProviderIconCairo(cr, kind, w, h, rgb) {
     cr.curveTo(9.5, 13.6, 6.4, 10.5, 1.8, 10);
     cr.curveTo(6.4, 9.5, 9.5, 6.4, 10, 1.8);
     cr.closePath();
+    cr.fill();
+  } else if (kind === "unknown") {
+    // Neutral ring for a provider this version does not know yet
+    cr.setLineWidth(1.8);
+    cr.arc(10, 10, 7, 0, Math.PI * 2);
+    cr.stroke();
+    cr.arc(10, 10, 1.8, 0, Math.PI * 2);
     cr.fill();
   } else {
     // Refined Claude 12-ray sunburst (6 long + 6 short alternating + core)
@@ -384,17 +392,20 @@ class AiUsageMonitorApplet extends Applet.Applet {
         const resetPassed = w.resetsAt && now >= w.resetsAt;
         return Object.assign({}, w, { liveSecsLeft: secsLeft, resetPassed });
       });
-      const w5 = liveWins.find((w) => w.id === "5h") || liveWins[0] || null;
-      const w7 = liveWins.find((w) => w.id === "7d") || (liveWins.length > 1 ? liveWins[1] : null);
-      const binding = liveWins.find((w) => w.isBinding) || w5 || w7;
+      // Looked up by name only: a lone weekly quota must never be shown as the 5h one
+      const w5 = liveWins.find((w) => w.id === "5h") || null;
+      const w7 = liveWins.find((w) => w.id === "7d") || null;
+      const binding = liveWins.find((w) => w.isBinding) || liveWins[0] || null;
       return {
         raw: p,
         id: p.id,
-        shortName: providerShortName(p.id),
+        shortName: providerShortName(p.id, p.displayName),
         iconKind: providerIconKind(p.id),
         stale: stale || p.stale === true,
+        windows: liveWins,
         w5,
         w7,
+        weekSpent: !!w7 && w7.paceStatus === "exhausted",
         binding
       };
     });
@@ -408,8 +419,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     if (v.stale) return;
     for (const p of v.providers) {
       if (p.stale) continue;
-      for (const w of [p.w5, p.w7]) {
-        if (!w) continue;
+      for (const w of p.windows) {
         const winKey = `${p.id}:${w.id}`;
         const prev = this.prevWindows[winKey];
         const resetBucket = Math.floor((w.resetsAt || 0) / 300);
@@ -419,7 +429,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
           const movedCycle = (w.resetsAt || 0) > (prev.resetsAt || 0) + 180 &&
             (prev.remainingPercent < 95 || w.remainingPercent > prev.remainingPercent + 10);
           const jumpedUp = prev.remainingPercent <= 80 && (w.remainingPercent - prev.remainingPercent) >= 25;
-          if (movedCycle || jumpedUp) {
+          // Same rule as RenewalRule.kt: a renewed 5h cannot be used while the week is spent
+          if ((movedCycle || jumpedUp) && (w.id === "7d" || !p.weekSpent)) {
             const rk = `${winKey}:${resetBucket}:reset`;
             if (!this.lastAlertKeys[rk]) {
               this.lastAlertKeys[rk] = true;
@@ -495,6 +506,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
       const p5 = p.w5 ? Math.round(p.w5.remainingPercent) : null;
       const p7 = p.w7 ? Math.round(p.w7.remainingPercent) : null;
       const bPct = p.binding ? Math.round(p.binding.remainingPercent) : 0;
+      const bTxt = p.binding ? `${bPct}%` : "—";
 
       if (!p.stale && p.binding && p.binding.paceStatus === "exhausted") {
         grp.add_child(new St.Label({
@@ -504,13 +516,13 @@ class AiUsageMonitorApplet extends Applet.Applet {
         }));
       } else if (dens === "M1-Compact") {
         grp.add_child(new St.Label({
-          text: `${bPct}%`,
+          text: bTxt,
           style_class: txtCls,
           y_align: Clutter.ActorAlign.CENTER
         }));
       } else if (dens === "M2-Standard") {
         grp.add_child(new St.Label({
-          text: `${bPct}%`,
+          text: bTxt,
           style_class: txtCls,
           y_align: Clutter.ActorAlign.CENTER
         }));
@@ -519,9 +531,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
         grp.add_child(micro);
       } else {
         // M3-Dual: "[icon] 56% · 66%" (or "5h 56% · 7d 66%" when single provider)
-        const txt = (visible.length > 1)
-          ? (p5 !== null && p7 !== null ? `${p5}% · ${p7}%` : `${bPct}%`)
-          : (p5 !== null && p7 !== null ? `5h ${p5}% · 7d ${p7}%` : `${bPct}%`);
+        let txt = p.windows.length === 1 && p.binding ? `${p.binding.id} ${bTxt}` : bTxt;
+        if (p5 !== null && p7 !== null) {
+          txt = visible.length > 1 ? `${p5}% · ${p7}%` : `5h ${p5}% · 7d ${p7}%`;
+        }
         grp.add_child(new St.Label({
           text: txt,
           style_class: txtCls,
@@ -549,15 +562,18 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
   _renderTooltip(v) {
     if (v.providers.length === 0) {
-      this.set_applet_tooltip("<b>AI Usage Monitor</b>\nAguardando ai-usage-daemon…", true);
+      this.set_applet_tooltip(`<b>AI Usage Monitor</b>\n${GLib.markup_escape_text(v.errorMessage || "O serviço ainda não enviou dados", -1)}`, true);
       return;
     }
     const lines = [];
     for (const p of v.providers) {
-      lines.push(`<b>${p.shortName}</b>${p.stale && !v.stale ? " ⊘ defasado" : ""}`);
-      if (p.w5) lines.push(`<tt>  5h: ${Math.round(p.w5.remainingPercent)}% · reset ${fmtCountdown(p.w5.liveSecsLeft)} (${fmtResetClock(p.w5.resetsAt)})</tt>`);
-      if (p.w7) lines.push(`<tt>  7d: ${Math.round(p.w7.remainingPercent)}% · reset ${fmtCountdown(p.w7.liveSecsLeft)}</tt>`);
+      lines.push(`<b>${GLib.markup_escape_text(p.shortName, -1)}</b>${p.stale && !v.stale ? " ⊘ defasado" : ""}`);
+      for (const w of p.windows) {
+        const clock = w.id === "5h" ? ` (${fmtResetClock(w.resetsAt)})` : "";
+        lines.push(`<tt>  ${w.id}: ${Math.round(w.remainingPercent)}% · reset ${fmtCountdown(w.liveSecsLeft)}${clock}</tt>`);
+      }
     }
+    if (v.errorMessage) lines.push(`⊘ ${GLib.markup_escape_text(v.errorMessage, -1)}`);
     lines.push(`<tt>${v.stale ? "⊘ " + v.state.toUpperCase() + " · " : ""}${fmtAge(v.ageSecs)}</tt>`);
     this.set_applet_tooltip(lines.join("\n"), true);
   }
@@ -843,12 +859,11 @@ class AiUsageMonitorApplet extends Applet.Applet {
     ph.add_child(new St.Label({ text: p.shortName, style_class: "aiu-provider-name", y_align: Clutter.ActorAlign.CENTER }));
     card.add_child(ph);
 
-    for (const [win, lbl] of [[p.w5, "5h"], [p.w7, "7d"]]) {
-      if (!win) continue;
+    for (const win of p.windows) {
       const wb = new St.BoxLayout({ vertical: true, style_class: "aiu-win-block" });
       const top = new St.BoxLayout({ vertical: false });
       const left = new St.BoxLayout({ vertical: false, style: "spacing: 8px;", x_expand: true });
-      left.add_child(new St.Label({ text: lbl, style_class: "aiu-gauge-title", y_align: Clutter.ActorAlign.CENTER }));
+      left.add_child(new St.Label({ text: win.id, style_class: "aiu-gauge-title", y_align: Clutter.ActorAlign.CENTER }));
 
       const wst = statusKey(win.paceStatus, stale);
       const pctText = `${Math.round(win.remainingPercent)}%`;
@@ -883,32 +898,33 @@ class AiUsageMonitorApplet extends Applet.Applet {
     else this._renderTabSistema(v);
   }
 
+  _addBanner(text, styleClass) {
+    const banner = new St.Label({ text, style_class: styleClass });
+    banner.clutter_text.line_wrap = true;
+    this.bodyBox.add_child(banner);
+  }
+
   // Main view: one card per connected provider
   _renderTabAgora(v) {
     if (v.providers.length === 0) {
-      const b = new St.Label({ text: "○ Aguardando ai-usage-daemon…", style_class: "aiu-banner-stale" });
-      b.clutter_text.line_wrap = true;
-      this.bodyBox.add_child(b);
+      this._addBanner(`○ ${v.errorMessage || "O serviço ainda não enviou dados. Veja: ai-usage-daemon doctor"}`, "aiu-banner-stale");
       return;
     }
 
     if (v.stale) {
-      const msg = v.state === "auth_expired"
-        ? "⊘ Sessão expirada (401) — autentique novamente"
-        : `⊘ Offline/defasado (${fmtAge(v.ageSecs)}) — exibindo último dado`;
-      const b = new St.Label({ text: msg, style_class: "aiu-banner-stale" });
-      b.clutter_text.line_wrap = true;
-      this.bodyBox.add_child(b);
+      const what = v.state === "auth_expired" ? "Acesso recusado" : "Sem dados novos";
+      const why = v.errorMessage ? `\n${v.errorMessage}` : "";
+      this._addBanner(`⊘ ${what}. Último de ${fmtAge(v.ageSecs)}${why}`, "aiu-banner-stale");
     } else {
       const exh = v.providers.find((p) => !p.stale && p.binding && p.binding.paceStatus === "exhausted");
       if (exh) {
-        const b = new St.Label({
-          text: `■ ${exh.shortName} (${exh.binding.id}) esgotado · renova em ${fmtCountdown(exh.binding.liveSecsLeft)}`,
-          style_class: "aiu-banner-crit"
-        });
-        b.clutter_text.line_wrap = true;
-        this.bodyBox.add_child(b);
+        this._addBanner(
+          `■ ${exh.shortName} (${exh.binding.id}) esgotado · renova em ${fmtCountdown(exh.binding.liveSecsLeft)}`,
+          "aiu-banner-crit"
+        );
       }
+      // One provider may fail while the others are fine; say which and why
+      if (v.errorMessage) this._addBanner(`⊘ ${v.errorMessage}`, "aiu-banner-stale");
     }
 
     for (const p of v.providers) {
@@ -924,7 +940,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
     let selProv = v.providers.find((p) => p.iconKind === this.trendProviderKind) || v.providers[0];
     this.trendProviderKind = selProv.iconKind;
-    let selWin = this.trendWindowId === "7d" ? (selProv.w7 || selProv.w5) : (selProv.w5 || selProv.w7);
+    let selWin = selProv.windows.find((w) => w.id === this.trendWindowId) || selProv.windows[0] || null;
     if (selWin) this.trendWindowId = selWin.id;
 
     // Compact selector bar: [Codex | Gemini | Claude]   [5h | 7d]
@@ -942,7 +958,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
       ctl.add_child(btn);
     }
     ctl.add_child(new St.Bin({ x_expand: true }));
-    for (const wid of ["5h", "7d"]) {
+    for (const wid of selProv.windows.map((w) => w.id)) {
       const btn = new St.Button({
         label: wid,
         style_class: this.trendWindowId === wid ? "aiu-btn-accent" : "aiu-btn",
@@ -1035,8 +1051,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
         text: active ? `${s.title} · Ativo` : `${s.title} · Sem dados`,
         style_class: active ? "aiu-provider-name" : "aiu-mono-sm"
       }));
-      const sub = active && active.w5 && active.w7
-        ? `5h ${Math.round(active.w5.remainingPercent)}% (${fmtCountdown(active.w5.liveSecsLeft)}) · 7d ${Math.round(active.w7.remainingPercent)}% (${fmtCountdown(active.w7.liveSecsLeft)})`
+      const sub = active && active.windows.length > 0
+        ? active.windows.map((w) => `${w.id} ${Math.round(w.remainingPercent)}% (${fmtCountdown(w.liveSecsLeft)})`).join(" · ")
         : s.source;
       col.add_child(new St.Label({ text: sub, style_class: "aiu-muted" }));
       row.add_child(col);

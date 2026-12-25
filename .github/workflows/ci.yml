@@ -20,13 +20,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: ./gradlew :shared:test :app:assembleDebug :wear:assembleDebug
+      - run: ./gradlew :shared:test :app:assembleRelease :wear:assembleRelease
         working-directory: android-wear
   scripts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - run: shellcheck scripts/*.sh
+      - run: node --test desktop-cinnamon/tests/applet.test.js
       - run: python3 -m py_compile desktop-cinnamon/window/ai_usage_window.py design-tokens/generate.py
       - name: Theme files match tokens.json
         run: python3 design-tokens/generate.py && git diff --exit-code

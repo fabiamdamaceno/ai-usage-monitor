@@ -74,7 +74,7 @@ window, .aiu-bg {
   font-size: 10px;
   color: #8F9CAE;
 }
-button.aiu-btn, togglebutton.aiu-btn {
+button.aiu-btn {
   background-image: none;
   background-color: #1F2630;
   border: 1px solid #58677E;
@@ -85,10 +85,10 @@ button.aiu-btn, togglebutton.aiu-btn {
   font-size: 11px;
   font-weight: bold;
 }
-button.aiu-btn:hover, togglebutton.aiu-btn:hover {
+button.aiu-btn:hover {
   background-color: #2A3442;
 }
-togglebutton.aiu-btn:checked {
+button.aiu-btn:checked {
   background-color: #0E1116;
   border: 1px solid #63B3FF;
   color: #63B3FF;
@@ -119,7 +119,7 @@ def round_rect(cr: Any, x: float, y: float, w: float, h: float, r: float) -> Non
     cr.close_path()
 
 
-def provider_short_name(pid: str) -> str:
+def provider_short_name(pid: str, display_name: str = "") -> str:
     k = (pid or "").lower()
     if "codex" in k or "openai" in k:
         return "Codex"
@@ -127,7 +127,7 @@ def provider_short_name(pid: str) -> str:
         return "Gemini"
     if "claude" in k or "anthropic" in k:
         return "Claude"
-    return pid
+    return display_name or pid
 
 
 def provider_icon_kind(pid: str) -> str:
@@ -136,7 +136,9 @@ def provider_icon_kind(pid: str) -> str:
         return "codex"
     if "gemini" in k or "antigravity" in k:
         return "gemini"
-    return "claude"
+    if "claude" in k or "anthropic" in k:
+        return "claude"
+    return "unknown"
 
 
 def fmt_countdown(secs: int) -> str:
@@ -220,6 +222,12 @@ class ProviderIconWidget(Gtk.DrawingArea):
             cr.curve_to(9.5, 13.6, 6.4, 10.5, 1.8, 10)
             cr.curve_to(6.4, 9.5, 9.5, 6.4, 10, 1.8)
             cr.close_path()
+            cr.fill()
+        elif self.kind == "unknown":
+            cr.set_line_width(1.8)
+            cr.arc(10, 10, 7, 0, math.pi * 2)
+            cr.stroke()
+            cr.arc(10, 10, 1.8, 0, math.pi * 2)
             cr.fill()
         else:
             cr.set_line_cap(cairo.LINE_CAP_ROUND)
@@ -707,7 +715,7 @@ class AiUsageWindow(Gtk.Window):
             self.providers_box.remove(child)
 
         if not self.payload or not self.payload.get("snapshot"):
-            self.lbl_status.set_text("⊘ Aguardando ai-usage-daemon...")
+            self.lbl_status.set_text("⊘ O serviço ainda não enviou dados")
             return
         snap = self.payload["snapshot"]
         now = int(time.time())
@@ -724,13 +732,18 @@ class AiUsageWindow(Gtk.Window):
         providers = snap.get("providers", [])
         est_lines = []
 
+        # Why something could not be read, even when the other providers are fine
+        if snap.get("errorMessage"):
+            warn = Gtk.Label(label=f"⊘ {snap['errorMessage']}", xalign=0)
+            warn.set_line_wrap(True)
+            warn.get_style_context().add_class("aiu-mono")
+            self.providers_box.pack_start(warn, False, False, 0)
+
         for prov in providers:
             pid = prov.get("id", "unknown")
             p_stale = stale or bool(prov.get("stale"))
             wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
-            w5 = next((w for w in wins if w.get("id") == "5h"), wins[0] if wins else None)
-            w7 = next((w for w in wins if w.get("id") == "7d"), wins[1] if len(wins) > 1 else None)
-            binding = next((w for w in wins if w.get("isBinding")), w5 or w7)
+            binding = next((w for w in wins if w.get("isBinding")), wins[0] if wins else None)
             b_status = binding.get("paceStatus", "ok") if binding else "ok"
             icon_rgb = COLORS_RGB["stale"] if p_stale else COLORS_RGB.get(b_status, COLORS_RGB["ok"])
 
@@ -739,20 +752,19 @@ class AiUsageWindow(Gtk.Window):
 
             ph = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             ph.pack_start(ProviderIconWidget(provider_icon_kind(pid), 18, icon_rgb), False, False, 0)
-            pname = Gtk.Label(label=provider_short_name(pid), xalign=0)
+            name = provider_short_name(pid, prov.get("displayName", ""))
+            pname = Gtk.Label(label=name, xalign=0)
             pname.get_style_context().add_class("aiu-prov-name")
             ph.pack_start(pname, False, False, 0)
             card.pack_start(ph, False, False, 0)
 
-            for win, wlbl in ((w5, "5h"), (w7, "7d")):
-                if not win:
-                    continue
+            for win in wins:
                 rem = float(win.get("remainingPercent", 0))
                 st = win.get("paceStatus", "ok")
                 secs_left = max(0, int(win.get("resetsAt", 0)) - now)
 
                 top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-                lh = Gtk.Label(label=wlbl, xalign=0)
+                lh = Gtk.Label(label=win.get("id", ""), xalign=0)
                 lh.get_style_context().add_class("aiu-gauge-title")
                 lv = Gtk.Label(label=f"{round(rem)}%", xalign=0)
                 lv.get_style_context().add_class("aiu-kpi")
@@ -770,7 +782,7 @@ class AiUsageWindow(Gtk.Window):
 
             est = prov.get("estimate")
             cred = prov.get("credits")
-            parts = [f"{provider_short_name(pid)}:"]
+            parts = [f"{name}:"]
             if est and est.get("burnRatePctPerHour") is not None:
                 parts.append(f"~{est['burnRatePctPerHour']}%/h [EST]")
             else:
