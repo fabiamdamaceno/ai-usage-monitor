@@ -53,12 +53,17 @@ impl LocalProviders {
         }
     }
 
-    pub async fn read_all(&self) -> [Reading; 3] {
-        let (codex, gemini, claude) = tokio::join!(
-            self.codex.fetch_snapshot(),
-            self.gemini.fetch_snapshot(),
-            self.claude.fetch_snapshot()
-        );
+    /// Together is faster, for when a person is waiting. One at a time keeps the memory peak low,
+    /// because each CLI may take over 100 MB.
+    pub async fn read_all(&self, together: bool) -> [Reading; 3] {
+        let codex = self.codex.fetch_snapshot();
+        let gemini = self.gemini.fetch_snapshot();
+        let claude = self.claude.fetch_snapshot();
+        let (codex, gemini, claude) = if together {
+            tokio::join!(codex, gemini, claude)
+        } else {
+            (codex.await, gemini.await, claude.await)
+        };
         [
             Reading { label: "Codex", provider_id: "openai-codex", result: codex },
             Reading { label: "Gemini", provider_id: "google_antigravity", result: gemini },
@@ -100,8 +105,9 @@ impl Collector {
     ) -> ClientStatePayload {
         let payload = match &self.source {
             Source::Local(providers) => {
+                let readings = providers.read_all(manual).await;
                 let now = Utc::now().timestamp();
-                let merged = merge_readings(providers.read_all().await, previous, now);
+                let merged = merge_readings(readings, previous, now);
                 match merged.failure {
                     Some(state) => degraded(previous, state, merged.errors, now),
                     None => self.enrich(merged, now),
@@ -158,7 +164,7 @@ fn merge_readings(
     let mut providers = Vec::new();
     let mut errors = Vec::new();
     let mut any_fresh = false;
-    let mut auth_expired = false;
+    let mut only_auth_errors = true;
 
     for Reading { label, provider_id, result } in readings {
         match result {
@@ -166,25 +172,33 @@ fn merge_readings(
                 any_fresh = true;
                 providers.push(p);
             }
-            Err(AdapterError::BinaryNotFound(bin)) => {
-                info!("{label} CLI not found ({bin}); skipping");
-            }
             Err(e) => {
+                let kept = carry_over(previous, provider_id, now);
+                if let AdapterError::BinaryNotFound(bin) = &e {
+                    // Never read here: the person does not use it. Read recently: it went missing,
+                    // which happens when an update moves the CLI to another folder.
+                    if !kept.as_ref().is_some_and(|p| now - p.fetched_at < DAY_SECS) {
+                        info!("{label} CLI not found ({bin}); skipping");
+                        continue;
+                    }
+                }
                 warn!("{label} fetch failed: {e}");
-                auth_expired |= matches!(e, AdapterError::AuthExpired(_));
-                errors.push(format!("{label}: {e}"));
-                providers.extend(carry_over(previous, provider_id, now));
+                only_auth_errors &= matches!(e, AdapterError::AuthExpired(_));
+                errors.push(format!("{label}: {}", e.public_message()));
+                providers.extend(kept);
             }
         }
     }
 
-    let failure = match (any_fresh, auth_expired) {
-        (true, _) => None,
-        (false, true) => Some(SyncState::AuthExpired),
-        (false, false) => Some(SyncState::Offline),
+    let failure = if any_fresh {
+        None
+    } else if only_auth_errors && !errors.is_empty() {
+        Some(SyncState::AuthExpired)
+    } else {
+        Some(SyncState::Offline)
     };
     if errors.is_empty() && failure.is_some() {
-        errors.push("Nenhuma CLI de IA encontrada — rode `ai-usage-daemon doctor`".into());
+        errors.push("Nenhuma CLI de IA encontrada. Rode `ai-usage-daemon doctor` no computador".into());
     }
     Merged { providers, errors, failure }
 }
@@ -270,7 +284,8 @@ async fn mirror(
             AdapterError::AuthExpired(_) => SyncState::AuthExpired,
             _ => SyncState::Offline,
         };
-        degraded(previous, state, vec![e.to_string()], Utc::now().timestamp())
+        let reason = format!("Servidor: {}", e.public_message());
+        degraded(previous, state, vec![reason], Utc::now().timestamp())
     })
 }
 
@@ -289,6 +304,13 @@ fn degraded(
 
 fn join_errors(errors: &[String]) -> Option<String> {
     (!errors.is_empty()).then(|| errors.join(" · "))
+}
+
+/// What clients see on the very first start, until the first reading arrives.
+pub fn first_reading_pending() -> ClientStatePayload {
+    let mut payload = empty_payload(Utc::now().timestamp(), SyncState::Syncing);
+    payload.snapshot.error_message = Some("Primeira leitura em andamento".into());
+    payload
 }
 
 fn empty_payload(now: i64, state: SyncState) -> ClientStatePayload {
@@ -315,8 +337,8 @@ mod tests {
     const READ_AT: i64 = 1_797_700_000;
 
     fn claude_payload() -> ClientStatePayload {
-        let provider =
-            parse_claude_usage_json(r#"{"result":"Current session: 10% used"}"#, READ_AT).unwrap();
+        let raw = r#"{"result":"Current session: 10% used · resets 8pm (UTC)"}"#;
+        let provider = parse_claude_usage_json(raw, READ_AT).unwrap();
         let mut payload = empty_payload(READ_AT, SyncState::Fresh);
         payload.snapshot.providers.push(provider);
         payload
@@ -342,16 +364,38 @@ mod tests {
     }
 
     #[test]
-    fn missing_cli_is_skipped_but_reported_when_nothing_else_works() {
-        let payload = claude_payload();
-        let merged = merge_readings(
-            [failing(AdapterError::BinaryNotFound("claude".into()))],
-            Some(&payload),
-            READ_AT + 60,
-        );
+    fn cli_that_was_never_there_is_skipped() {
+        let missing = || [failing(AdapterError::BinaryNotFound("claude".into()))];
+        let merged = merge_readings(missing(), None, READ_AT);
         assert!(merged.providers.is_empty());
         assert_eq!(merged.failure, Some(SyncState::Offline));
         assert!(merged.errors[0].contains("doctor"));
+    }
+
+    #[test]
+    fn cli_that_disappears_keeps_its_last_reading_for_a_day_and_says_why() {
+        let payload = claude_payload();
+        let missing = || [failing(AdapterError::BinaryNotFound("claude".into()))];
+        let merged = merge_readings(missing(), Some(&payload), READ_AT + 1_200);
+        assert!(merged.providers[0].stale);
+        assert!(merged.errors[0].contains("install.sh"));
+        assert!(merge_readings(missing(), Some(&payload), READ_AT + 2 * DAY_SECS).providers.is_empty());
+    }
+
+    #[test]
+    fn asks_for_login_only_when_every_failure_is_a_login() {
+        let login = || failing(AdapterError::AuthExpired("Rode `x login`".into()));
+        assert_eq!(merge_readings([login()], None, READ_AT).failure, Some(SyncState::AuthExpired));
+        let mixed = merge_readings([login(), failing(AdapterError::Timeout(30))], None, READ_AT);
+        assert_eq!(mixed.failure, Some(SyncState::Offline));
+        assert_eq!(mixed.errors.len(), 2);
+    }
+
+    #[test]
+    fn raw_cli_output_never_reaches_the_clients() {
+        let secret = "GET https://x/?key=abc for ana@example.com in /home/ana";
+        let merged = merge_readings([failing(AdapterError::Protocol(secret.into()))], None, READ_AT);
+        assert_eq!(merged.errors, ["Claude: falhou ou respondeu em um formato desconhecido"]);
     }
 
     #[test]

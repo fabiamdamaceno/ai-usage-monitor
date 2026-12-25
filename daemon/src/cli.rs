@@ -31,8 +31,12 @@ pub async fn doctor(cfg: &Config) -> bool {
         return match client.fetch().await {
             Ok(p) => {
                 let n = p.snapshot.providers.len();
-                println!("[ok]    Servidor {}: {n} provedores", client.base_url());
-                true
+                let mark = if n > 0 { "[ok]   " } else { "[erro] " };
+                println!("{mark} Servidor {}: {n} provedores", client.base_url());
+                if let Some(reason) = p.snapshot.error_message {
+                    println!("        {reason}");
+                }
+                n > 0
             }
             Err(e) => {
                 println!("[erro]  Servidor {}: {e}", client.base_url());
@@ -42,7 +46,7 @@ pub async fn doctor(cfg: &Config) -> bool {
     }
 
     let mut any_ok = false;
-    for reading in LocalProviders::new(cfg).read_all().await {
+    for reading in LocalProviders::new(cfg).read_all(true).await {
         let (mark, detail) = match &reading.result {
             Ok(p) => {
                 any_ok = true;

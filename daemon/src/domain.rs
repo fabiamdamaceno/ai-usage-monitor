@@ -12,6 +12,9 @@ pub enum SyncState {
     AuthExpired,
     Offline,
     Unconfigured,
+    /// A state added by a newer server; a mirror must still accept the rest of the reading.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +24,7 @@ pub enum PaceStatus {
     Warn,
     Critical,
     Exhausted,
+    #[serde(other)]
     Unknown,
 }
 
@@ -31,6 +35,7 @@ pub enum AuthMode {
     ApiKeyUnsupported,
     SignedOut,
     Expired,
+    #[serde(other)]
     Unknown,
 }
 
@@ -135,6 +140,22 @@ pub fn evaluate_pace_status(remaining_pct: f64, time_remaining_pct: f64) -> Pace
     }
 }
 
+/// Names a window by how long it lasts, never by its position in the CLI's answer.
+pub fn window_id(duration_mins: u32) -> String {
+    match duration_mins {
+        10_080 => "7d".into(),
+        m if m > 1_440 && m % 1_440 == 0 => format!("{}d", m / 1_440),
+        m if m > 0 && m % 60 == 0 => format!("{}h", m / 60),
+        m => format!("{m}m"),
+    }
+}
+
+/// A reset further away than the window itself (plus some clock drift) was misread.
+pub fn is_plausible_reset(resets_at: i64, duration_mins: u32, now_epoch: i64) -> bool {
+    const CLOCK_DRIFT_SECS: i64 = 3_600;
+    resets_at <= now_epoch + i64::from(duration_mins) * 60 + CLOCK_DRIFT_SECS
+}
+
 /// Computes derived deterministic metrics for a single quota window at `now_epoch`.
 pub fn build_quota_window(
     id: impl Into<String>,
@@ -144,7 +165,8 @@ pub fn build_quota_window(
     now_epoch: i64,
 ) -> QuotaWindow {
     let used = used_percent.clamp(0.0, 100.0);
-    let remaining = (100.0 - used).clamp(0.0, 100.0);
+    // Rounded first, so what shows as 0% is also treated as exhausted
+    let remaining = ((100.0 - used).clamp(0.0, 100.0) * 10.0).round() / 10.0;
     let secs_left = (resets_at - now_epoch).max(0);
     let total_secs = (duration_mins as f64) * 60.0;
     let time_remaining_pct = if total_secs > 0.0 {
@@ -159,7 +181,7 @@ pub fn build_quota_window(
         id: id.into(),
         duration_mins,
         used_percent: used,
-        remaining_percent: (remaining * 10.0).round() / 10.0,
+        remaining_percent: remaining,
         resets_at,
         seconds_until_reset: secs_left,
         time_remaining_percent: (time_remaining_pct * 10.0).round() / 10.0,
@@ -170,6 +192,7 @@ pub fn build_quota_window(
 }
 
 /// Marks the single most constraining window in a slice as `is_binding = true`.
+/// On a tie the one that renews later wins: with both at 0%, the week is what blocks the person.
 pub fn mark_binding_window(windows: &mut [QuotaWindow]) {
     if windows.is_empty() {
         return;
@@ -184,6 +207,7 @@ pub fn mark_binding_window(windows: &mut [QuotaWindow]) {
             a.remaining_percent
                 .partial_cmp(&b.remaining_percent)
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then(b.resets_at.cmp(&a.resets_at))
         })
         .map(|(i, _)| i)
         .unwrap_or(0);
@@ -247,6 +271,38 @@ mod tests {
         assert!(!wins[0].is_binding);
         assert!(wins[1].is_binding);
         assert_eq!(wins[1].pace_status, PaceStatus::Critical);
+    }
+
+    #[test]
+    fn with_both_windows_spent_the_later_reset_is_binding() {
+        let now = 1_797_700_000;
+        let mut wins = vec![
+            build_quota_window("5h", 100.0, 300, now + 7_200, now),
+            build_quota_window("7d", 100.0, 10_080, now + 200_000, now),
+        ];
+        mark_binding_window(&mut wins);
+        assert!(wins[1].is_binding && !wins[0].is_binding);
+    }
+
+    #[test]
+    fn what_rounds_to_zero_is_exhausted() {
+        let now = 1_797_700_000;
+        let w = build_quota_window("7d", 99.96, 10_080, now + 200_000, now);
+        assert_eq!((w.remaining_percent, w.pace_status), (0.0, PaceStatus::Exhausted));
+    }
+
+    #[test]
+    fn windows_are_named_by_duration() {
+        for (mins, id) in [(300, "5h"), (10_080, "7d"), (1_440, "24h"), (43_200, "30d"), (90, "90m")] {
+            assert_eq!(window_id(mins), id);
+        }
+    }
+
+    #[test]
+    fn states_from_a_newer_server_do_not_break_the_reading() {
+        assert_eq!(serde_json::from_str::<SyncState>("\"paused\"").unwrap(), SyncState::Unknown);
+        assert_eq!(serde_json::from_str::<PaceStatus>("\"boost\"").unwrap(), PaceStatus::Unknown);
+        assert_eq!(serde_json::from_str::<AuthMode>("\"team\"").unwrap(), AuthMode::Unknown);
     }
 
     #[test]

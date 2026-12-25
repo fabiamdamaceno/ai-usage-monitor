@@ -7,11 +7,13 @@ use serde::Deserialize;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-use crate::adapters::AdapterError;
+use crate::adapters::{shorten, AdapterError};
 use crate::domain::{
-    build_quota_window, mark_binding_window, AuthMode, ProviderQuotaSnapshot, QuotaBucket,
-    QuotaWindow,
+    build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode,
+    ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
 };
+
+const UNTOUCHED_FRACTION: f64 = 0.995;
 
 pub struct AntigravityGeminiAdapter {
     agy_bin: PathBuf,
@@ -44,7 +46,6 @@ struct AgyQuotaGroup {
 
 #[derive(Debug, Deserialize)]
 struct AgyQuotaBucket {
-    #[allow(dead_code)]
     id: Option<String>,
     window: String,
     remaining_fraction: f64,
@@ -92,13 +93,13 @@ impl AntigravityGeminiAdapter {
                 || combined.contains("sign in")
             {
                 return Err(AdapterError::AuthExpired(
-                    "Antigravity session expired or signed out — run `agy` to sign in".into(),
+                    "Rode `agy` no computador e entre na conta".into(),
                 ));
             }
             return Err(AdapterError::Protocol(format!(
                 "agy usage exited with {}: {}",
                 output.status,
-                stderr.trim()
+                shorten(&stderr)
             )));
         }
 
@@ -119,12 +120,47 @@ fn extract_json_slice(raw: &str) -> &str {
     trimmed
 }
 
-fn window_meta(raw_window: &str) -> (&'static str, u32) {
+fn window_minutes(raw_window: &str) -> Option<u32> {
     match raw_window.to_lowercase().as_str() {
-        "5h" | "five_hour" => ("5h", 300),
-        "weekly" | "7d" => ("7d", 10080),
-        "daily" | "24h" => ("24h", 1440),
-        _ => ("other", 300),
+        "5h" | "five_hour" => Some(300),
+        "weekly" | "7d" => Some(10_080),
+        "daily" | "24h" => Some(1_440),
+        _ => None,
+    }
+}
+
+impl AgyQuotaGroup {
+    fn is_gemini(&self) -> bool {
+        self.name.to_lowercase().contains("gemini")
+            || self.buckets.iter().any(|b| b.id.as_deref().is_some_and(|id| id.starts_with("gemini")))
+    }
+
+    fn windows(&self, now_epoch: i64) -> Result<Vec<QuotaWindow>, AdapterError> {
+        let mut windows = Vec::new();
+        for b in &self.buckets {
+            let unusable = |what: &str| AdapterError::Protocol(format!("agy {what} in {:?}", b.window));
+            let duration = window_minutes(&b.window).ok_or_else(|| unusable("unknown window"))?;
+            if !(0.0..=1.0).contains(&b.remaining_fraction) {
+                return Err(unusable("fraction out of range"));
+            }
+            let resets_at = match &b.reset_time {
+                Some(raw) => DateTime::parse_from_rfc3339(raw)
+                    .map(|dt| dt.timestamp())
+                    .ok()
+                    .filter(|at| is_plausible_reset(*at, duration, now_epoch))
+                    .ok_or_else(|| unusable("unusable reset time"))?,
+                // The CLI leaves the reset out only while the quota is untouched
+                None if b.remaining_fraction >= UNTOUCHED_FRACTION => {
+                    now_epoch + i64::from(duration) * 60
+                }
+                None => return Err(unusable("missing reset time")),
+            };
+            let used = (1.0 - b.remaining_fraction) * 100.0;
+            windows.push(build_quota_window(window_id(duration), used, duration, resets_at, now_epoch));
+        }
+        windows.sort_by_key(|w| w.duration_mins);
+        mark_binding_window(&mut windows);
+        Ok(windows)
     }
 }
 
@@ -146,63 +182,26 @@ pub fn parse_agy_usage_json(raw: &str, now_epoch: i64) -> Result<ProviderQuotaSn
         .and_then(|c| c.data)
         .ok_or_else(|| AdapterError::Protocol("missing command.data in agy usage response".into()))?;
 
+    let (gemini, others): (Vec<_>, Vec<_>) = data.groups.into_iter().partition(AgyQuotaGroup::is_gemini);
     let mut buckets: Vec<QuotaBucket> = Vec::new();
-    for group in data.groups {
-        let bucket_id = if group.name.to_lowercase().contains("gemini") {
-            "gemini_models".to_string()
-        } else {
-            "antigravity_3p".to_string()
-        };
-
-        let mut windows: Vec<QuotaWindow> = Vec::new();
-        for b in group.buckets {
-            let (win_id, duration_mins) = window_meta(&b.window);
-            if win_id == "other" {
-                continue;
-            }
-            let remaining = (b.remaining_fraction.clamp(0.0, 1.0)) * 100.0;
-            let used = (100.0 - remaining).clamp(0.0, 100.0);
-            let resets_at = b
-                .reset_time
-                .as_deref()
-                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                .map(|dt| dt.timestamp())
-                .unwrap_or_else(|| now_epoch + (duration_mins as i64) * 60);
-
-            windows.push(build_quota_window(
-                win_id,
-                used,
-                duration_mins,
-                resets_at,
-                now_epoch,
-            ));
-        }
-
-        // Canonical display order: 5h first, then 7d
-        windows.sort_by_key(|w| match w.id.as_str() {
-            "5h" => 0,
-            "24h" => 1,
-            "7d" => 2,
-            _ => 3,
-        });
-        mark_binding_window(&mut windows);
-
+    for (idx, group) in gemini.into_iter().enumerate() {
+        // The first one is on screen, so a doubt about it is an error instead of a missing window
+        let windows = group.windows(now_epoch)?;
         if !windows.is_empty() {
             buckets.push(QuotaBucket {
-                id: bucket_id,
+                id: if idx == 0 { "gemini_models".into() } else { format!("gemini_models_{}", idx + 1) },
                 name: Some(group.name),
                 windows,
             });
         }
     }
-
-    // Ensure Gemini Models is always first bucket
-    buckets.sort_by_key(|b| if b.id == "gemini_models" { 0 } else { 1 });
-
     if buckets.is_empty() {
-        return Err(AdapterError::Protocol(
-            "agy usage returned no quota buckets".into(),
-        ));
+        return Err(AdapterError::Protocol("agy usage returned no Gemini quota".into()));
+    }
+    for group in others {
+        if let Some(windows) = group.windows(now_epoch).ok().filter(|w| !w.is_empty()) {
+            buckets.push(QuotaBucket { id: "antigravity_3p".into(), name: Some(group.name), windows });
+        }
     }
 
     Ok(ProviderQuotaSnapshot {
@@ -284,5 +283,57 @@ mod tests {
         assert!(snap.buckets[0].windows[0].is_binding);
         // 3p bucket handles missing reset_time gracefully at 100%
         assert_eq!(snap.buckets[1].windows[0].remaining_percent, 100.0);
+    }
+
+    fn usage(name: &str, buckets: &str) -> String {
+        format!(
+            r#"{{"status":"SUCCESS","command":{{"data":{{"groups":[
+                {{"name":"Claude and GPT models","buckets":[{{"id":"3p-5h","window":"5h","remaining_fraction":1}}]}},
+                {{"name":"{name}","buckets":[{buckets}]}}]}}}}}}"#
+        )
+    }
+
+    fn now() -> i64 {
+        DateTime::parse_from_rfc3339("2026-12-20T05:30:00Z").unwrap().timestamp()
+    }
+
+    #[test]
+    fn a_renamed_group_is_still_found_by_its_bucket_id() {
+        let raw = usage(
+            "Google Models",
+            r#"{"id":"gemini-5h","window":"5h","remaining_fraction":0.05,"reset_time":"2026-12-20T06:32:46Z"}"#,
+        );
+        let snap = parse_agy_usage_json(&raw, now()).unwrap();
+        assert_eq!(snap.buckets[0].id, "gemini_models");
+        assert_eq!(snap.buckets[0].windows[0].remaining_percent, 5.0);
+    }
+
+    #[test]
+    fn never_guesses_when_the_gemini_quota_is_unreadable() {
+        for buckets in [
+            // Used, but without a readable reset
+            r#"{"window":"5h","remaining_fraction":0.3}"#,
+            r#"{"window":"5h","remaining_fraction":0.3,"reset_time":"in 2 hours"}"#,
+            r#"{"window":"5h","remaining_fraction":0.3,"reset_time":"2027-12-20T06:32:46Z"}"#,
+            // A percentage where a fraction was expected
+            r#"{"window":"5h","remaining_fraction":41.3,"reset_time":"2026-12-20T06:32:46Z"}"#,
+            // An unknown window could be the spent one
+            r#"{"window":"5h","remaining_fraction":1},{"window":"7 days","remaining_fraction":0}"#,
+            "",
+        ] {
+            let res = parse_agy_usage_json(&usage("Gemini Models", buckets), now());
+            assert!(matches!(res, Err(AdapterError::Protocol(_))), "{buckets}");
+        }
+        let without_gemini = usage("Other", r#"{"window":"5h","remaining_fraction":1}"#);
+        assert!(parse_agy_usage_json(&without_gemini, now()).is_err());
+    }
+
+    #[test]
+    fn two_gemini_groups_keep_separate_ids() {
+        let raw = r#"{"command":{"data":{"groups":[
+            {"name":"Gemini Pro","buckets":[{"window":"5h","remaining_fraction":1}]},
+            {"name":"Gemini Flash","buckets":[{"window":"5h","remaining_fraction":1}]}]}}}"#;
+        let ids: Vec<_> = parse_agy_usage_json(raw, now()).unwrap().buckets.into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["gemini_models", "gemini_models_2"]);
     }
 }

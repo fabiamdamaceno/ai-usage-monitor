@@ -91,7 +91,7 @@ impl UpstreamClient {
         match status {
             "200" => Ok(body.to_string()),
             "401" | "403" => Err(AdapterError::AuthExpired(
-                "o servidor recusou o token (upstream.token)".into(),
+                "O servidor recusou a senha: copie de novo o upstream.token".into(),
             )),
             other => Err(AdapterError::Protocol(format!("upstream returned HTTP {other}"))),
         }

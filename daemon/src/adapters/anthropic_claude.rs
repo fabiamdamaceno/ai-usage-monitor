@@ -7,10 +7,10 @@ use serde::Deserialize;
 use tokio::process::Command;
 use tokio::time::timeout;
 
-use crate::adapters::AdapterError;
+use crate::adapters::{shorten, AdapterError};
 use crate::domain::{
-    build_quota_window, mark_binding_window, AuthMode, ProviderQuotaSnapshot, QuotaBucket,
-    QuotaWindow,
+    build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode,
+    ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
 };
 
 /// Reads Claude subscription quotas through the official CLI (`claude -p "/usage"`).
@@ -88,7 +88,7 @@ impl AnthropicClaudeAdapter {
             return Err(AdapterError::Protocol(format!(
                 "claude /usage exited with {}: {}",
                 output.status,
-                stderr.trim()
+                shorten(&stderr)
             )));
         }
 
@@ -102,7 +102,7 @@ fn is_signed_out(text: &str) -> bool {
 }
 
 fn signed_out_error() -> AdapterError {
-    AdapterError::AuthExpired("Claude session expired or signed out — run `claude auth login`".into())
+    AdapterError::AuthExpired("Rode `claude auth login` no computador".into())
 }
 
 pub fn parse_claude_usage_json(
@@ -116,27 +116,21 @@ pub fn parse_claude_usage_json(
     let mut windows: Vec<QuotaWindow> = Vec::new();
     if !env.is_error {
         for line in text.lines() {
-            // Model-specific weekly lines, when present, are intentionally ignored
-            let (id, duration_mins, rest) =
-                if let Some(rest) = line.trim().strip_prefix("Current session:") {
-                    ("5h", 300u32, rest)
-                } else if let Some(rest) = line.trim().strip_prefix("Current week (all models):") {
-                    ("7d", 10080u32, rest)
-                } else {
-                    continue;
-                };
-            let Some(used) = parse_used_percent(rest) else {
+            let Some(duration_mins) = shared_window_minutes(line)? else {
                 continue;
             };
-            let resets_at = match rest.split_once("resets ") {
-                Some((_, when)) => parse_reset_utc(when, now_epoch).ok_or_else(|| {
-                    AdapterError::Protocol(format!("unrecognized claude reset time: {when}"))
-                })?,
+            let unreadable = || AdapterError::Protocol(format!("unreadable claude line: {}", shorten(line)));
+            let used = parse_used_percent(line).ok_or_else(unreadable)?;
+            let resets_at = match line.split_once("resets ") {
+                Some((_, when)) => parse_reset_utc(when, now_epoch)
+                    .filter(|at| is_plausible_reset(*at, duration_mins, now_epoch))
+                    .ok_or_else(unreadable)?,
                 // No reset is reported while the window has not started yet
-                None => now_epoch + i64::from(duration_mins) * 60,
+                None if used <= 0.0 => now_epoch + i64::from(duration_mins) * 60,
+                None => return Err(unreadable()),
             };
             windows.push(build_quota_window(
-                id,
+                window_id(duration_mins),
                 used,
                 duration_mins,
                 resets_at,
@@ -151,7 +145,8 @@ pub fn parse_claude_usage_json(
         }
         let first_line = text.lines().next().unwrap_or("empty result");
         return Err(AdapterError::Protocol(format!(
-            "claude /usage returned no quota windows: {first_line}"
+            "claude /usage returned no quota windows: {}",
+            shorten(first_line)
         )));
     }
     mark_binding_window(&mut windows);
@@ -174,10 +169,27 @@ pub fn parse_claude_usage_json(
     })
 }
 
-/// `" 4% used · 48m of 5h · ..."` -> `4.0`
-fn parse_used_percent(rest: &str) -> Option<f64> {
-    let (number, _) = rest.split_once("% used")?;
-    number.trim().parse().ok()
+/// How long the window on this line lasts, or `None` when the line is not about a shared quota.
+/// A line that reports usage but was not recognized is an error: it could be a renamed, spent quota.
+fn shared_window_minutes(line: &str) -> Result<Option<u32>, AdapterError> {
+    let label = line.split(':').next().unwrap_or_default().trim();
+    match label {
+        "Current session" => Ok(Some(300)),
+        "Current week" | "Current week (all models)" => Ok(Some(10_080)),
+        // Weekly limits of a single model do not block the others
+        _ if label.starts_with("Current week (") => Ok(None),
+        _ if line.contains("% used") => {
+            Err(AdapterError::Protocol(format!("unknown claude quota line: {}", shorten(line))))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `"Current session: 4% used · 48m of 5h · ..."` -> `4.0`; `"<1% used"` counts as 1.
+fn parse_used_percent(line: &str) -> Option<f64> {
+    let (before, _) = line.split_once("% used")?;
+    let (_, number) = before.rsplit_once(':')?;
+    number.trim().trim_start_matches('<').parse().ok().filter(|p| (0.0..=100.0).contains(p))
 }
 
 /// Parses `"Dec 25, 2:30am (UTC)"`, `"Dec 31, 4pm (UTC)"` or a bare `"2:30am (UTC)"`.
@@ -203,7 +215,7 @@ fn parse_reset_utc(raw: &str, now_epoch: i64) -> Option<i64> {
     // Printed times are rounded, so a reset due right now may look slightly past
     let earliest = now_epoch - 3600;
     let candidates: Vec<NaiveDateTime> = match date {
-        Some(d) => [now.year(), now.year() + 1]
+        Some(d) => [now.year() - 1, now.year(), now.year() + 1]
             .iter()
             .filter_map(|y| {
                 NaiveDateTime::parse_from_str(&format!("{y} {d} {time}"), "%Y %b %d %I:%M%p").ok()
@@ -288,6 +300,13 @@ mod tests {
         for text in [
             "Current session: 4% used · resets Dec 25, 2:30am (America/Sao_Paulo)",
             "Current session: 4% used · resets soon",
+            "Current session: 4% used · renews Dec 25, 2:30am (UTC)",
+            "Current session: 4% used",
+            "Current session: 4% used · resets Mar 3, 2:30am (UTC)",
+            "Current session: lots used",
+            // The weekly quota is there but unreadable or renamed: it must not just vanish
+            "Current session: 4% used · resets Dec 25, 2:30am (UTC)\nCurrent week (all models): spent",
+            "Current session: 4% used · resets Dec 25, 2:30am (UTC)\nWeekly limit: 100% used",
             "Something else entirely",
             "",
         ] {
@@ -299,6 +318,27 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn reads_small_usage_and_the_short_week_label_and_skips_single_models() {
+        let now = epoch("2026-12-24T22:18:00Z");
+        let raw = envelope(
+            "Current session: <1% used · resets Dec 25, 2:30am (UTC)\n\
+             Current week: 100% used · resets Dec 31, 4pm (UTC)\n\
+             Current week (Opus): 80% used · resets Dec 31, 4pm (UTC)",
+        );
+        let snap = parse_claude_usage_json(&raw, now).unwrap();
+        let shown: Vec<_> = snap.buckets[0].windows.iter().map(|w| (w.id.as_str(), w.remaining_percent)).collect();
+        assert_eq!(shown, [("5h", 99.0), ("7d", 0.0)]);
+    }
+
+    #[test]
+    fn a_reset_just_passed_at_new_year_is_not_a_year_away() {
+        assert_eq!(
+            parse_reset_utc("Dec 31, 11:59pm (UTC)", epoch("2027-01-01T00:00:30Z")),
+            Some(epoch("2026-12-31T23:59:00Z"))
+        );
     }
 
     #[test]

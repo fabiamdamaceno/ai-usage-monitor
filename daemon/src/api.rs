@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -23,7 +24,8 @@ pub struct ApiState {
     pub db_path: PathBuf,
     pub refresh_notify: Notify,
     /// Bumped after every finished collection, so `/v1/refresh` can wait for new data.
-    pub collections: watch::Sender<u64>,
+    collections: watch::Sender<u64>,
+    last_collection: Mutex<Option<Instant>>,
 }
 
 impl ApiState {
@@ -34,12 +36,28 @@ impl ApiState {
             db_path,
             refresh_notify: Notify::new(),
             collections: watch::Sender::new(0),
+            last_collection: Mutex::new(None),
         }
+    }
+
+    pub fn finish_collection(&self) {
+        *self.last_collection.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        self.collections.send_modify(|n| *n += 1);
+    }
+
+    fn just_collected(&self) -> bool {
+        self.last_collection
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|at| at.elapsed() < MIN_REFRESH_GAP)
     }
 }
 
 /// Kept below the 6s client timeout; a slower collection still completes in the background.
 const REFRESH_WAIT: Duration = Duration::from_secs(5);
+
+/// A reading this recent already answers a refresh request, which keeps repeated taps cheap.
+const MIN_REFRESH_GAP: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Deserialize)]
 pub struct HistoryQuery {
@@ -149,6 +167,9 @@ async fn trigger_refresh(
     headers: HeaderMap,
 ) -> Result<Json<Value>, StatusCode> {
     check_bearer(&headers, &state.token)?;
+    if state.just_collected() {
+        return Ok(Json(json!({ "accepted": true, "completed": true })));
+    }
     let mut done = state.collections.subscribe();
     state.refresh_notify.notify_one();
     let completed = matches!(

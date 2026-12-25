@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -9,11 +10,14 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::time::timeout;
 
-use crate::adapters::AdapterError;
+use crate::adapters::{shorten, AdapterError};
 use crate::domain::{
-    build_quota_window, mark_binding_window, AuthMode, CreditsInfo, ProviderQuotaSnapshot,
-    QuotaBucket,
+    build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode, CreditsInfo,
+    ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
 };
+
+/// Limit of the plan itself, used when the answer does not name it.
+const MAIN_LIMIT_ID: &str = "codex";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,8 +38,7 @@ struct RawAccount {
 struct RawRateLimitsResult {
     ordinary_usage_allowed: Option<bool>,
     rate_limits: Option<RawRateLimitSnapshot>,
-    #[serde(default)]
-    rate_limits_by_limit_id: std::collections::HashMap<String, RawRateLimitSnapshot>,
+    rate_limits_by_limit_id: Option<BTreeMap<String, RawRateLimitSnapshot>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -52,9 +55,9 @@ struct RawRateLimitSnapshot {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawWindow {
-    used_percent: f64,
-    window_duration_mins: u32,
-    resets_at: i64,
+    used_percent: Option<f64>,
+    window_duration_mins: Option<u32>,
+    resets_at: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -210,6 +213,43 @@ fn parse_credits(raw: Option<RawCredits>) -> Option<CreditsInfo> {
     })
 }
 
+/// Reads one limit. A window whose numbers are missing is an error: hiding it could leave a spent
+/// quota out of sight.
+fn parse_windows(
+    raw: [Option<RawWindow>; 2],
+    now_epoch: i64,
+) -> Result<Vec<QuotaWindow>, AdapterError> {
+    let mut windows = Vec::new();
+    for w in raw.into_iter().flatten() {
+        let (Some(used), Some(duration)) = (w.used_percent, w.window_duration_mins) else {
+            return Err(AdapterError::Protocol("codex window without usage or duration".into()));
+        };
+        let resets_at = match w.resets_at {
+            Some(at) if is_plausible_reset(at, duration, now_epoch) => at,
+            // An untouched window may have no reset yet
+            None if used <= 0.0 => now_epoch + i64::from(duration) * 60,
+            other => {
+                return Err(AdapterError::Protocol(format!("unusable codex reset time: {other:?}")))
+            }
+        };
+        windows.push(build_quota_window(window_id(duration), used, duration, resets_at, now_epoch));
+    }
+    windows.sort_by_key(|w| w.duration_mins);
+    mark_binding_window(&mut windows);
+    Ok(windows)
+}
+
+fn is_signed_out(message: &str) -> bool {
+    let m = message.to_lowercase();
+    ["401", "unauthorized", "unauthenticated", "refresh_token", "not logged in", "authentication required"]
+        .iter()
+        .any(|hint| m.contains(hint))
+}
+
+fn signed_out_error() -> AdapterError {
+    AdapterError::AuthExpired("Rode `codex login` no computador".into())
+}
+
 fn parse_responses(
     acc_msg: Value,
     rl_msg: Value,
@@ -217,10 +257,10 @@ fn parse_responses(
 ) -> Result<ProviderQuotaSnapshot, AdapterError> {
     if let Some(err) = rl_msg.get("error") {
         let msg = err.to_string();
-        if msg.contains("401") || msg.contains("auth") || msg.contains("refresh_token") {
-            return Err(AdapterError::AuthExpired(msg));
+        if is_signed_out(&msg) {
+            return Err(signed_out_error());
         }
-        return Err(AdapterError::Protocol(msg));
+        return Err(AdapterError::Protocol(shorten(&msg)));
     }
 
     let acc_res: RawAccountReadResult = serde_json::from_value(
@@ -244,51 +284,44 @@ fn parse_responses(
     )
     .map_err(|e| AdapterError::Protocol(format!("invalid rateLimits payload: {e}")))?;
 
+    // `rateLimits` is the plan's own limit; the map repeats it and may add others
+    let main = rl_res.rate_limits;
+    let main_id = main
+        .as_ref()
+        .and_then(|m| m.limit_id.clone())
+        .unwrap_or_else(|| MAIN_LIMIT_ID.into());
+    let mut limits: BTreeMap<String, RawRateLimitSnapshot> =
+        rl_res.rate_limits_by_limit_id.unwrap_or_default();
+    if let Some(main) = main {
+        limits.entry(main_id.clone()).or_insert(main);
+    }
+
     let mut plan_label = acc_res.account.and_then(|a| a.plan_type);
     let mut credits = None;
     let mut buckets = Vec::new();
+    // Every client shows the first bucket, so the plan's own limit always comes first
+    let first = limits.remove(&main_id).map(|snap| (main_id, snap));
+    for (idx, (id, snap)) in first.into_iter().chain(limits).enumerate() {
+        plan_label = plan_label.or(snap.plan_type);
+        credits = credits.or_else(|| parse_credits(snap.credits));
+        match parse_windows([snap.primary, snap.secondary], now_epoch) {
+            Ok(windows) if !windows.is_empty() => buckets.push(QuotaBucket {
+                id,
+                name: snap.limit_name,
+                windows,
+            }),
+            // Only the first one is on screen; an extra limit may be left out
+            Err(e) if idx == 0 => return Err(e),
+            _ if idx == 0 => break,
+            _ => {}
+        }
+    }
 
-    let raw_buckets: Vec<(String, RawRateLimitSnapshot)> = if !rl_res.rate_limits_by_limit_id.is_empty() {
-        rl_res.rate_limits_by_limit_id.into_iter().collect()
-    } else if let Some(single) = rl_res.rate_limits {
-        vec![(single.limit_id.clone().unwrap_or_else(|| "codex".into()), single)]
-    } else {
-        vec![]
-    };
-
-    for (key, snap) in raw_buckets {
-        if plan_label.is_none() {
-            plan_label = snap.plan_type.clone();
-        }
-        if credits.is_none() {
-            credits = parse_credits(snap.credits);
-        }
-        let mut windows = Vec::new();
-        if let Some(p) = snap.primary {
-            let wid = if p.window_duration_mins == 300 { "5h" } else { "primary" };
-            windows.push(build_quota_window(
-                wid,
-                p.used_percent,
-                p.window_duration_mins,
-                p.resets_at,
-                now_epoch,
-            ));
-        }
-        if let Some(s) = snap.secondary {
-            let wid = if s.window_duration_mins == 10080 { "7d" } else { "secondary" };
-            windows.push(build_quota_window(
-                wid,
-                s.used_percent,
-                s.window_duration_mins,
-                s.resets_at,
-                now_epoch,
-            ));
-        }
-        mark_binding_window(&mut windows);
-        buckets.push(QuotaBucket {
-            id: snap.limit_id.unwrap_or(key),
-            name: snap.limit_name,
-            windows,
+    if buckets.is_empty() {
+        return Err(if auth_mode == AuthMode::SignedOut {
+            signed_out_error()
+        } else {
+            AdapterError::Protocol("codex returned no quota windows".into())
         });
     }
 
@@ -304,4 +337,118 @@ fn parse_responses(
         fetched_at: now_epoch,
         stale: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 1_797_700_000;
+
+    fn window(used: f64, mins: u32, secs_left: i64) -> Value {
+        json!({ "usedPercent": used, "windowDurationMins": mins, "resetsAt": NOW + secs_left })
+    }
+
+    fn limit(id: &str, used_5h: f64, used_7d: f64) -> Value {
+        json!({
+            "limitId": id,
+            "primary": window(used_5h, 300, 8_000),
+            "secondary": window(used_7d, 10_080, 400_000),
+            "credits": { "hasCredits": true, "unlimited": false, "balance": "12.5" },
+            "planType": "plus"
+        })
+    }
+
+    fn parse(result: Value) -> Result<ProviderQuotaSnapshot, AdapterError> {
+        let account = json!({ "id": 2, "result": { "account": { "type": "chatgpt", "planType": "plus" } } });
+        parse_responses(account, json!({ "id": 3, "result": result }), NOW)
+    }
+
+    fn shown(snap: &ProviderQuotaSnapshot) -> Vec<(&str, f64)> {
+        snap.buckets[0].windows.iter().map(|w| (w.id.as_str(), w.remaining_percent)).collect()
+    }
+
+    #[test]
+    fn parses_the_usual_answer() {
+        let snap = parse(json!({
+            "ordinaryUsageAllowed": true,
+            "rateLimits": limit("codex", 44.0, 34.0),
+            "rateLimitsByLimitId": { "codex": limit("codex", 44.0, 34.0) }
+        }))
+        .unwrap();
+        assert_eq!(snap.buckets.len(), 1);
+        assert_eq!(shown(&snap), [("5h", 56.0), ("7d", 66.0)]);
+        assert_eq!(snap.credits.unwrap().balance_numeric, Some(12.5));
+        assert_eq!(snap.plan_label.as_deref(), Some("plus"));
+    }
+
+    #[test]
+    fn the_plan_limit_always_comes_first() {
+        for _ in 0..50 {
+            let snap = parse(json!({
+                "rateLimits": limit("codex", 80.0, 10.0),
+                "rateLimitsByLimitId": {
+                    "a_other": limit("a_other", 0.0, 0.0),
+                    "codex": limit("codex", 80.0, 10.0),
+                    "z_other": limit("z_other", 0.0, 0.0)
+                }
+            }))
+            .unwrap();
+            assert_eq!(snap.buckets.iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["codex", "a_other", "z_other"]);
+            assert_eq!(shown(&snap)[0], ("5h", 20.0));
+        }
+    }
+
+    #[test]
+    fn a_null_map_falls_back_to_the_single_limit() {
+        let snap = parse(json!({ "rateLimits": limit("codex", 44.0, 34.0), "rateLimitsByLimitId": null })).unwrap();
+        assert_eq!(shown(&snap), [("5h", 56.0), ("7d", 66.0)]);
+    }
+
+    #[test]
+    fn a_lone_weekly_window_is_never_called_5h() {
+        let snap = parse(json!({ "rateLimits": { "primary": window(60.0, 10_080, 500_000), "secondary": null } })).unwrap();
+        assert_eq!(shown(&snap), [("7d", 40.0)]);
+    }
+
+    #[test]
+    fn an_answer_without_usable_windows_is_an_error() {
+        for result in [
+            json!({}),
+            json!({ "limits": limit("codex", 1.0, 1.0) }),
+            json!({ "rateLimits": { "primary": null, "secondary": null } }),
+            json!({ "rateLimits": { "primary": { "usedPercent": 5.0, "windowDurationMins": 300, "resetsAt": null } } }),
+            json!({ "rateLimits": { "primary": { "usedPercent": null, "windowDurationMins": 300, "resetsAt": NOW } } }),
+            json!({ "rateLimits": { "primary": window(5.0, 300, 90_000) } }),
+            // The plan's limit is unreadable: showing the other one in its place would mislead
+            json!({
+                "rateLimits": { "limitId": "codex", "primary": null },
+                "rateLimitsByLimitId": { "codex": { "primary": null }, "other": limit("other", 0.0, 0.0) }
+            }),
+        ] {
+            assert!(matches!(parse(result.clone()), Err(AdapterError::Protocol(_))), "{result}");
+        }
+    }
+
+    #[test]
+    fn an_untouched_window_may_have_no_reset() {
+        let snap = parse(json!({ "rateLimits": { "primary": { "usedPercent": 0.0, "windowDurationMins": 300 } } })).unwrap();
+        assert_eq!(snap.buckets[0].windows[0].seconds_until_reset, 18_000);
+    }
+
+    #[test]
+    fn only_a_real_sign_out_asks_for_login() {
+        let fail = |message: &str| {
+            parse_responses(json!({}), json!({ "id": 3, "error": { "message": message } }), NOW).unwrap_err()
+        };
+        assert!(matches!(fail("HTTP 401 Unauthorized"), AdapterError::AuthExpired(_)));
+        assert!(matches!(
+            fail("error sending request for url (https://auth.openai.com/oauth/token)"),
+            AdapterError::Protocol(_)
+        ));
+        let signed_out = parse_responses(json!({ "result": { "account": null } }), json!({ "result": {} }), NOW);
+        assert!(matches!(signed_out, Err(AdapterError::AuthExpired(_))));
+        let api_key = parse_responses(json!({ "result": { "account": { "type": "apiKey" } } }), json!({ "result": {} }), NOW);
+        assert!(matches!(api_key, Err(AdapterError::ApiKeyUnsupported)));
+    }
 }

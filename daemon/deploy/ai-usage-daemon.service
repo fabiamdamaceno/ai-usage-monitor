@@ -10,6 +10,11 @@ Restart=on-failure
 RestartSec=10
 UMask=0077
 NoNewPrivileges=yes
+# Yields to whatever the person is doing, also when memory runs out
+Nice=10
+CPUWeight=20
+IOSchedulingClass=idle
+OOMScoreAdjust=500
 
 [Install]
 WantedBy=default.target

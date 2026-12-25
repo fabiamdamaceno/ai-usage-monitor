@@ -1,7 +1,8 @@
 [package]
 name = "ai-usage-daemon"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
+rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/fabiamdamaceno/ai-usage-monitor"
 description = "Reads Codex, Gemini and Claude subscription quotas from their official CLIs and serves them to desktop, phone and watch"
