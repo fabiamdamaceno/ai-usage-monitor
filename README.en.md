@@ -41,7 +41,7 @@ cd ai-usage-monitor
 **On your own:**
 
 1. **On the PC:** run `scripts/install.sh`. Every provider you subscribe to should end with `[ok]`; `[login]` means that CLI needs you to sign in. Ignore the ones you do not use.
-2. **See it,** on Cinnamon: System Settings → Applets → AI Usage Monitor → +, or run `~/.local/bin/ai-usage-window`. If something is missing, `~/.local/bin/ai-usage-daemon doctor` tells you what.
+2. **See it,** on Cinnamon: System Settings → Applets → AI Usage Monitor → +, or run `~/.local/bin/ai-usage-window`. On GNOME and other desktops there is no applet: use the window, which is untested there. If something is missing, `~/.local/bin/ai-usage-daemon doctor` tells you what.
 3. **On the phone (optional):** you need the same [Tailscale](https://tailscale.com/download) account on both, plus JDK 17 to 21 and the Android SDK to build the app. One command at a time:
 
 ```bash

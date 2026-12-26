@@ -27,24 +27,27 @@ uname -sm; systemctl --user is-system-running; command -v cargo cc curl codex ag
 ```
 
 - Precisa ser Linux com systemd. Windows e macOS não são suportados.
-- Falta `cargo`, ou ele é anterior ao 1.85 (comum no do `apt`): instalar pelo https://rustup.rs. Falta `cc` ou `curl`: `sudo apt install build-essential curl`.
-- Falta a CLI de um provedor que a pessoa usa: instalar pela documentação oficial dele e pedir que ela faça login (`codex login`, `agy`, `claude auth login`).
+- Falta `cargo`, ou ele é anterior ao 1.85 (comum no do `apt`): instalar pelo https://rustup.rs (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`). Falta `cc` ou `curl`: `sudo apt install build-essential curl`.
+- Falta a CLI de um provedor que a pessoa usa: instalar pela documentação oficial dele e pedir que ela faça login (`codex login`, `agy`, `claude auth login`). `agy` é a CLI do Gemini no [Google Antigravity](https://antigravity.google/docs/cli/install).
 - É preciso ter **assinatura**. Uso por chave de API não tem franquia para mostrar.
 
 ## 3. Instalar o serviço
 
-O serviço é instalado **na máquina que vai ler as franquias**. Se for o Raspberry Pi, leia também [raspberry-pi.md](raspberry-pi.md), avise que esse caminho ainda não foi testado em um Pi de verdade e, **nele**, clone o projeto e rode os comandos. Você pode ser aberto direto no Pi, ou usar `ssh` se a pessoa já tiver esse acesso e concordar.
+O serviço é instalado **na máquina que vai ler as franquias**. Se for o Raspberry Pi, leia também [raspberry-pi.md](raspberry-pi.md), avise que esse caminho ainda não foi testado em um Pi de verdade e, **nele**, clone o projeto e rode os comandos. Se a pessoa já tiver acesso por `ssh` e concordar, entre com `ssh pi` e rode os comandos nessa sessão. Não use `ssh pi "comando"`, que pode não enxergar CLIs instaladas com `nvm`.
 
 ```bash
 scripts/install.sh            # PC
 scripts/install.sh --server   # Raspberry Pi, sem interface
 ```
 
-**Resultado esperado:** ao fim, `[ok]` no serviço e em cada provedor que a pessoa usa. Para repetir o teste: `~/.local/bin/ai-usage-daemon doctor`. Ele usa a mesma configuração do serviço.
+A primeira compilação leva de um a vários minutos, mais em um Pi. Use um limite de tempo folgado e não interrompa.
+
+**Resultado esperado:** ao fim, `[ok]` no serviço e em cada provedor que a pessoa usa. "Pronto." só aparece se algo pôde ser lido. Para repetir o teste: `~/.local/bin/ai-usage-daemon doctor`. Ele usa a mesma configuração do serviço.
 
 | Aparece | O que fazer |
 |---|---|
 | `[falta]` | A CLI não está instalada, foi instalada depois ou mudou de pasta (acontece ao trocar a versão do Node com nvm). Rode `scripts/install.sh` de novo |
+| `porta 8787 está com outro programa` | Descobrir qual com `ss -ltnp` e perguntar à pessoa se pode fechá-lo. A porta é fixa |
 | `[login]` | A pessoa precisa entrar na conta daquela CLI. Depois, a tela se atualiza em até 2 minutos, ou na hora com Sync |
 | `Serviço parado` | `systemctl --user restart ai-usage-daemon` e, se cair de novo, `journalctl --user -u ai-usage-daemon -n 30` |
 | `[erro]` com `timeout` | Máquina ocupada ou sem internet. Repita |
@@ -52,16 +55,16 @@ scripts/install.sh --server   # Raspberry Pi, sem interface
 
 Se o instalador sugerir `loginctl enable-linger`, peça permissão e rode. Sem isso, o Pi só coleta com alguém logado.
 
-**No Cinnamon:** Configurações do Sistema → Applets → AI Usage Monitor → +. A janela abre com `~/.local/bin/ai-usage-window`. Outros ambientes não têm applet. Neles, a janela `desktop-cinnamon/window/ai_usage_window.py` pode funcionar neles, com GTK3 e PyGObject, mas não foi testada.
+**Para ver:** no Cinnamon, Configurações do Sistema → Applets → AI Usage Monitor → +. Em qualquer ambiente, a janela abre com `~/.local/bin/ai-usage-window`. No GNOME e em outros não há applet, e a janela ainda não foi testada: diga isso à pessoa.
 
 ## 4. Celular
 
 1. No servidor e no celular, entrar na **mesma conta** do Tailscale (https://tailscale.com/download).
 2. **A pessoa** roda `scripts/setup_tailscale.sh` em um terminal dela, no servidor: o script pede a senha do `sudo` e, na primeira vez, login no navegador. Se já houver outra coisa publicada na porta 443, ele para e sugere outra.
-3. Em uma máquina com JDK 17 a 21 e o Android SDK (veja abaixo), com o celular no cabo e a depuração USB autorizada: `scripts/install_android.sh phone`.
+3. Em uma máquina com JDK 17 a 21 e o Android SDK (veja abaixo), com o celular no cabo: `scripts/install_android.sh phone`. Antes, no celular, a pessoa liga a depuração USB: Configurações → Sobre o telefone → Informações do software → tocar 7 vezes em Número da versão; depois, em Opções do desenvolvedor, Depuração USB, e aceitar o aviso que aparece ao conectar. A primeira compilação leva alguns minutos.
 4. **A pessoa** roda `~/.local/bin/ai-usage-daemon pair` no servidor, aponta a câmera para o QR code, abre o app e toca em **Salvar e testar**. O endereço certo é descoberto sozinho, inclusive em outra porta. Se a câmera não abrir o app, ela digita em Ajustes o endereço mostrado abaixo do QR code e o token, que está em `~/.config/ai-usage-monitor/api.token`. Ela abre esse arquivo em um editor ou terminal dela, fora da conversa com a IA.
 
-**Android SDK:** o mais fácil é instalar o [Android Studio](https://developer.android.com/studio) e abri-lo uma vez. Só pelo terminal, baixe as [command line tools](https://developer.android.com/studio#command-line-tools-only) e rode `sdkmanager "platform-tools" "platforms;android-36"`. As licenças são da pessoa: ela lê e aceita com `sdkmanager --licenses`. Se o SDK não estiver em `~/Android/Sdk`, defina `ANDROID_HOME`.
+**Android SDK:** o mais fácil é instalar o [Android Studio](https://developer.android.com/studio) e abri-lo uma vez. Só pelo terminal, baixe as [command line tools](https://developer.android.com/studio#command-line-tools-only) e rode `sdkmanager "platform-tools" "platforms;android-36"`. As licenças são da pessoa: ela lê e aceita com `sdkmanager --licenses`. Se o SDK não estiver em `~/Android/Sdk`, defina `ANDROID_HOME`. O Android Studio não deixa o Java disponível no terminal: se `java -version` falhar, instale o JDK 21 (`sudo apt install openjdk-21-jdk`) ou aponte `JAVA_HOME` para a pasta `jbr` dentro da pasta do Studio.
 
 O app é assinado com a chave de desenvolvimento da máquina que o compila. Serve para uso próprio; não distribua esse APK.
 
@@ -129,4 +132,4 @@ rm ~/.config/systemd/user/ai-usage-daemon.service ~/.local/bin/ai-usage-daemon
 rm -f ~/.local/bin/ai-usage-window ~/.local/share/cinnamon/applets/ai-usage-monitor@local
 ```
 
-Token e histórico ficam em `~/.config/ai-usage-monitor` e `~/.local/share/ai-usage-monitor`. Apague essas pastas se não for reinstalar. Para tirar o acesso do celular: `sudo tailscale serve reset`, que remove **tudo** o que o Tailscale publica nessa máquina.
+Token e histórico ficam em `~/.config/ai-usage-monitor` e `~/.local/share/ai-usage-monitor`. Apague essas pastas se não for reinstalar. Para tirar o acesso do celular: `sudo tailscale serve --https=443 off`, com a porta que você usou. Não use `tailscale serve reset`, que remove também os seus outros serviços.

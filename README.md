@@ -38,7 +38,7 @@ cd ai-usage-monitor
 
 > Leia docs/instalar-com-ia.md e instale para mim.
 
-**Por conta própria**, em um Linux com systemd, Rust 1.85 ou mais novo, compilador C, curl e ao menos uma das CLIs já logada:
+**Por conta própria**, em um Linux com systemd, Rust 1.85 ou mais novo, compilador C, curl e ao menos uma das CLIs já logada em uma conta com **assinatura** (chave de API não tem franquia para mostrar):
 
 #### 1. No PC
 
@@ -48,10 +48,10 @@ scripts/install.sh
 
 Ao fim, cada provedor que você assina deve aparecer com `[ok]`. Se aparecer `[login]`, entre na conta com o comando indicado; a tela se atualiza em até 2 minutos. Ignore os que você não usa.
 
-**Para ver o resultado**, no Cinnamon:
+**Para ver o resultado:**
 
-- **Na barra:** Configurações do Sistema → Applets → AI Usage Monitor → +
-- **Em uma janela:** `~/.local/bin/ai-usage-window`
+- **Na barra, só no Cinnamon:** Configurações do Sistema → Applets → AI Usage Monitor → +
+- **Em uma janela:** `~/.local/bin/ai-usage-window`. É o caminho no GNOME e em outros ambientes, onde ainda não foi testada.
 
 Algo não apareceu? `~/.local/bin/ai-usage-daemon doctor` diz o que falta.
 
@@ -115,6 +115,7 @@ Quem tem o token vê percentuais, plano e saldo de créditos, e pode pedir uma n
 | `desktop-cinnamon/` | Applet (GJS) e janela (Python, GTK3) |
 | `android-wear/` | `:shared` (modelos e regras), `:app` (celular), `:wear` (relógio) |
 | `design-tokens/` | Cores em `tokens.json`; `generate.py` cria o Kotlin e o CSS |
+| `tests/` | Laboratório, regressão rápida e personas que testam o uso ([como rodar](tests/README.md)) |
 
 ```bash
 export ANDROID_HOME="$HOME/Android/Sdk"
