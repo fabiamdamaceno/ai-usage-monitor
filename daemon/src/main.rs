@@ -61,8 +61,8 @@ async fn run() -> Result<ExitCode, String> {
         _ => {}
     }
 
-    // These two answer for the service, so they must see what systemd gives it
-    if matches!(command.as_deref(), Some("doctor" | "pair")) {
+    // These answer for the service, so they must see what systemd gives it
+    if matches!(command.as_deref(), Some("doctor" | "pair" | "--once")) {
         config::load_service_env();
     }
     let cfg = Config::from_env()?;
@@ -82,7 +82,7 @@ async fn run() -> Result<ExitCode, String> {
         }),
         Some("pair") => {
             let token = load_or_create_token(&cfg.token_path).map_err(|e| e.to_string())?;
-            cli::pair(args.next(), &token, cfg.bind_addr.port()).await?;
+            cli::pair(args.next(), &token, cfg.bind_addr).await?;
             Ok(ExitCode::SUCCESS)
         }
         Some(other) => Err(format!("comando desconhecido: {other}\n\n{}", cli::HELP)),

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use qrcode::render::unicode::Dense1x2;
 use qrcode::QrCode;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 use crate::adapters::AdapterError;
@@ -28,10 +29,12 @@ pub async fn doctor(cfg: &Config) -> bool {
     println!("API local     {}", cfg.bind_addr);
     println!("Estado        {}", cfg.state_path.display());
     println!("Histórico     {}", cfg.db_path.display());
-    if service_is_running(cfg.bind_addr).await {
-        println!("[ok]    Serviço em execução");
-    } else {
-        println!("[erro]  Serviço parado. Rode: systemctl --user restart ai-usage-daemon");
+    match who_answers(cfg.bind_addr).await {
+        Answer::Us => println!("[ok]    Serviço em execução"),
+        Answer::Nobody => {
+            println!("[erro]  Serviço parado. Rode: systemctl --user restart ai-usage-daemon");
+        }
+        Answer::Other => println!("[erro]  {}", port_taken(cfg.bind_addr)),
     }
 
     if let Some(client) = &cfg.upstream {
@@ -68,7 +71,11 @@ pub async fn doctor(cfg: &Config) -> bool {
             }
             Err(AdapterError::BinaryNotFound(bin)) => (
                 "[falta]",
-                format!("CLI não encontrada ({bin}); instale ou ignore se não usa"),
+                if bin.contains('/') {
+                    format!("a CLI não está mais em {bin}. Rode scripts/install.sh de novo")
+                } else {
+                    format!("CLI não encontrada ({bin}); instale ou ignore se não usa")
+                },
             ),
             Err(AdapterError::AuthExpired(msg)) => ("[login]", msg.clone()),
             Err(e) => ("[erro] ", e.to_string()),
@@ -81,16 +88,50 @@ pub async fn doctor(cfg: &Config) -> bool {
     any_ok
 }
 
-async fn service_is_running(addr: SocketAddr) -> bool {
-    let connect = tokio::net::TcpStream::connect(addr);
-    matches!(tokio::time::timeout(Duration::from_secs(2), connect).await, Ok(Ok(_)))
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Us,
+    Other,
+    Nobody,
+}
+
+/// Another program may own the port. It would look like a running service and, once published,
+/// receive the access token from the phone.
+async fn who_answers(addr: SocketAddr) -> Answer {
+    let ask = async {
+        let mut stream = tokio::net::TcpStream::connect(addr).await.ok()?;
+        let request = "GET /v1/health HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+        stream.write_all(request.as_bytes()).await.ok()?;
+        let mut reply = Vec::new();
+        let _ = stream.take(4_096).read_to_end(&mut reply).await;
+        Some(reply)
+    };
+    match tokio::time::timeout(Duration::from_secs(2), ask).await {
+        Ok(None) => Answer::Nobody,
+        Ok(Some(reply)) if String::from_utf8_lossy(&reply).contains("schemaVersion") => Answer::Us,
+        _ => Answer::Other,
+    }
+}
+
+fn port_taken(addr: SocketAddr) -> String {
+    format!(
+        "a porta {} está com outro programa. Feche-o e rode: systemctl --user restart ai-usage-daemon",
+        addr.port()
+    )
 }
 
 /// Shows a QR code that opens the phone app with URL and token already filled in.
-pub async fn pair(url: Option<String>, token: &str, port: u16) -> Result<(), String> {
+pub async fn pair(url: Option<String>, token: &str, addr: SocketAddr) -> Result<(), String> {
+    match who_answers(addr).await {
+        Answer::Us => {}
+        Answer::Other => return Err(port_taken(addr)),
+        Answer::Nobody => {
+            return Err("o serviço está parado. Rode: systemctl --user restart ai-usage-daemon".into())
+        }
+    }
     let url = match url {
         Some(u) => u,
-        None => published_url(&tailscale_serve_config().await, port).ok_or(
+        None => published_url(&tailscale_serve_config().await, addr.port()).ok_or(
             "este serviço ainda não está publicado no Tailscale. Rode scripts/setup_tailscale.sh \
              na pasta do projeto ou informe o endereço: ai-usage-daemon pair https://...",
         )?,
@@ -154,6 +195,22 @@ mod tests {
             setup_link("https://pi.example.ts.net:8443", "ab12"),
             "aiusage://setup?url=https%3A%2F%2Fpi.example.ts.net%3A8443&token=ab12"
         );
+    }
+
+    #[tokio::test]
+    async fn another_program_on_the_port_is_not_mistaken_for_this_service() {
+        async fn answering(body: &'static str) -> Answer {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let _ = stream.read(&mut [0; 512]).await;
+                let _ = stream.write_all(format!("HTTP/1.0 200 OK\r\n\r\n{body}").as_bytes()).await;
+            });
+            who_answers(addr).await
+        }
+        assert_eq!(answering(r#"{"status":"ok","schemaVersion":1}"#).await, Answer::Us);
+        assert_eq!(answering("Hello World").await, Answer::Other);
     }
 
     #[test]

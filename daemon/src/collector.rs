@@ -105,12 +105,13 @@ impl Collector {
     ) -> ClientStatePayload {
         let payload = match &self.source {
             Source::Local(providers) => {
+                let started = Utc::now().timestamp();
                 let readings = providers.read_all(manual).await;
                 let now = Utc::now().timestamp();
                 let merged = merge_readings(readings, previous, now);
                 match merged.failure {
                     Some(state) => degraded(previous, state, merged.errors, now),
-                    None => self.enrich(merged, now),
+                    None => self.enrich(merged, started, now),
                 }
             }
             Source::Upstream(client) => mirror(client, previous, manual).await,
@@ -122,7 +123,7 @@ impl Collector {
     }
 
     /// Adds history, estimates and chart series to fresh readings.
-    fn enrich(&self, merged: Merged, now: i64) -> ClientStatePayload {
+    fn enrich(&self, merged: Merged, started: i64, now: i64) -> ClientStatePayload {
         let mut payload = empty_payload(now, SyncState::Fresh);
         payload.snapshot.error_message = join_errors(&merged.errors);
         payload.snapshot.providers = merged.providers;
@@ -130,7 +131,7 @@ impl Collector {
         match Storage::open(&self.db_path) {
             Ok(storage) => {
                 self.prune_daily(&storage, now);
-                if let Err(e) = add_history(&storage, &mut payload, now) {
+                if let Err(e) = add_history(&storage, &mut payload, started, now) {
                     warn!("failed to update history: {e}");
                 }
             }
@@ -175,9 +176,11 @@ fn merge_readings(
             Err(e) => {
                 let kept = carry_over(previous, provider_id, now);
                 if let AdapterError::BinaryNotFound(bin) = &e {
-                    // Never read here: the person does not use it. Read recently: it went missing,
-                    // which happens when an update moves the CLI to another folder.
-                    if !kept.as_ref().is_some_and(|p| now - p.fetched_at < DAY_SECS) {
+                    // Never seen here: the person does not use it. The installer writes the full path
+                    // only of a CLI it found, so a path that fails means the CLI moved to another folder.
+                    let was_here = bin.contains('/')
+                        || kept.as_ref().is_some_and(|p| now - p.fetched_at < DAY_SECS);
+                    if !was_here {
                         info!("{label} CLI not found ({bin}); skipping");
                         continue;
                     }
@@ -198,7 +201,7 @@ fn merge_readings(
         Some(SyncState::Offline)
     };
     if errors.is_empty() && failure.is_some() {
-        errors.push("Nenhuma CLI de IA encontrada. Rode `ai-usage-daemon doctor` no computador".into());
+        errors.push("Nenhuma CLI de IA encontrada. Rode ~/.local/bin/ai-usage-daemon doctor no computador".into());
     }
     Merged { providers, errors, failure }
 }
@@ -223,11 +226,13 @@ fn carry_over(
 fn add_history(
     storage: &Storage,
     payload: &mut ClientStatePayload,
+    started: i64,
     now: i64,
 ) -> rusqlite::Result<()> {
     for (idx, provider) in payload.snapshot.providers.iter_mut().enumerate() {
-        // Carried-over values were already stored when they were read
-        if provider.fetched_at >= now {
+        // Each CLI ends at its own second. What is older than this cycle was carried over from a
+        // previous one, and is already stored.
+        if provider.fetched_at >= started {
             storage.record_provider(provider)?;
         }
         let Some(bucket) = provider.buckets.first() else {
@@ -278,15 +283,26 @@ async fn mirror(
             warn!("upstream refresh failed: {e}");
         }
     }
-    client.fetch().await.unwrap_or_else(|e| {
-        warn!("upstream fetch failed: {e}");
-        let state = match e {
-            AdapterError::AuthExpired(_) => SyncState::AuthExpired,
-            _ => SyncState::Offline,
-        };
-        let reason = format!("Servidor: {}", e.public_message());
-        degraded(previous, state, vec![reason], Utc::now().timestamp())
-    })
+    match client.fetch().await {
+        Ok(mut payload) => {
+            // Its advice, such as a login command, is meant for that machine and not for this one
+            if let Some(reason) = &mut payload.snapshot.error_message {
+                reason.insert_str(0, "No servidor · ");
+            }
+            payload
+        }
+        Err(e) => {
+            warn!("upstream fetch failed: {e}");
+            let (state, reason) = match e {
+                AdapterError::AuthExpired(what_to_do) => (SyncState::AuthExpired, what_to_do),
+                _ => (
+                    SyncState::Offline,
+                    "O servidor não respondeu. Veja se ele está ligado e no Tailscale".into(),
+                ),
+            };
+            degraded(previous, state, vec![reason], Utc::now().timestamp())
+        }
+    }
 }
 
 /// Repeats the last payload (keeping its original age) with the reason why it was not updated.
@@ -411,8 +427,24 @@ mod tests {
     fn history_adds_estimate_and_series_per_provider() {
         let st = Storage::open_in_memory().unwrap();
         let mut payload = claude_payload();
-        add_history(&st, &mut payload, READ_AT).unwrap();
+        // The other CLIs may take a few seconds more; this reading still belongs to the cycle
+        add_history(&st, &mut payload, READ_AT - 2, READ_AT + 5).unwrap();
         assert_eq!(payload.cycle_series["anthropic-claude:5h"].len(), 1);
         assert!(payload.snapshot.providers[0].estimate.is_some());
+    }
+
+    #[test]
+    fn carried_over_reading_is_not_stored_again() {
+        let st = Storage::open_in_memory().unwrap();
+        let mut payload = claude_payload();
+        add_history(&st, &mut payload, READ_AT + 120, READ_AT + 125).unwrap();
+        assert!(payload.cycle_series.get("anthropic-claude:5h").is_none_or(Vec::is_empty));
+    }
+
+    #[test]
+    fn cli_that_moved_is_reported_even_without_a_previous_reading() {
+        let moved = failing(AdapterError::BinaryNotFound("/home/ana/.nvm/v22/bin/claude".into()));
+        let merged = merge_readings([moved], None, READ_AT);
+        assert!(merged.errors[0].contains("install.sh"));
     }
 }

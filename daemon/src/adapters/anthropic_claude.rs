@@ -114,9 +114,13 @@ pub fn parse_claude_usage_json(
     let text = env.result.unwrap_or_default();
 
     let mut windows: Vec<QuotaWindow> = Vec::new();
+    let mut only_other_week = None;
     if !env.is_error {
         for line in text.lines() {
             let Some(duration_mins) = shared_window_minutes(line)? else {
+                if line.trim_start().starts_with("Current week (") {
+                    only_other_week = Some(line);
+                }
                 continue;
             };
             let unreadable = || AdapterError::Protocol(format!("unreadable claude line: {}", shorten(line)));
@@ -139,6 +143,10 @@ pub fn parse_claude_usage_json(
         }
     }
 
+    // Without the shared week, that line may be the shared week under a new name, perhaps spent
+    if let Some(line) = only_other_week.filter(|_| !windows.iter().any(|w| w.id == "7d")) {
+        return Err(AdapterError::Protocol(format!("no shared claude week, only: {}", shorten(line))));
+    }
     if windows.is_empty() {
         if is_signed_out(&text) {
             return Err(signed_out_error());
@@ -331,6 +339,15 @@ mod tests {
         let snap = parse_claude_usage_json(&raw, now).unwrap();
         let shown: Vec<_> = snap.buckets[0].windows.iter().map(|w| (w.id.as_str(), w.remaining_percent)).collect();
         assert_eq!(shown, [("5h", 99.0), ("7d", 0.0)]);
+    }
+
+    #[test]
+    fn a_renamed_shared_week_is_an_error_and_not_a_missing_window() {
+        let raw = envelope(
+            "Current session: 40% used · resets Dec 25, 2:30am (UTC)\n\
+             Current week (all plans): 100% used · resets Dec 31, 4pm (UTC)",
+        );
+        assert!(parse_claude_usage_json(&raw, epoch("2026-12-25T00:00:00Z")).is_err());
     }
 
     #[test]

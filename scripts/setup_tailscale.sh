@@ -13,29 +13,34 @@ die() { echo "erro: $*" >&2; exit 1; }
 
 [[ "$PORT" =~ ^[0-9]{2,5}$ ]] || die "porta inválida: $PORT"
 command -v tailscale >/dev/null || die "Tailscale não encontrado. Instale pelo guia oficial: https://tailscale.com/download/linux"
-curl -fsS -m 3 "$TARGET/v1/health" >/dev/null || die "o serviço não está respondendo. Rode antes: scripts/install.sh"
+command -v python3 >/dev/null || die "python3 não encontrado. Ele é usado para não tomar o lugar de outro serviço seu"
+[[ "$(curl -fsS -m 3 "$TARGET/v1/health" 2>/dev/null)" == *schemaVersion* ]] ||
+  die "o serviço não está respondendo na porta 8787. Rode antes: scripts/install.sh"
 tailscale status >/dev/null 2>&1 || {
   echo "==> Entre na sua conta pelo link que vai aparecer"
   sudo tailscale up
 }
 
-# Não toma o lugar de outra coisa que a pessoa já publique nessa porta
-port_is_taken() {
-  tailscale serve status --json 2>/dev/null | python3 -c '
+# Não toma o lugar de outra coisa que a pessoa já publique nessa porta, nem usa uma porta aberta à internet
+SERVE_CONFIG="$(tailscale serve status --json)" || die "não consegui ler o que o Tailscale já publica (tailscale serve status)"
+SITUATION="$(python3 -c '
 import json, sys
-port, target = sys.argv[1:]
-config = json.loads(sys.stdin.read() or "{}")
-hosts = [h for name, h in (config.get("Web") or {}).items() if name.endswith(":" + port)]
-if hosts:
-    root = [(h.get("Handlers") or {}).get("/") for h in hosts]
-    taken = any(r and r.get("Proxy") != target for r in root)
+config, port, target = json.loads(sys.argv[1] or "{}") or {}, *sys.argv[2:]
+def on_port(section):
+    return [value for name, value in (config.get(section) or {}).items() if name.endswith(":" + port)]
+sites = [site.get("Handlers") or {} for site in on_port("Web")]
+ours = [s for s in sites if (s.get("/") or {}).get("Proxy") == target]
+if any(on_port("AllowFunnel")):
+    print("internet")
+elif len(ours) < len(sites) or (not sites and port in (config.get("TCP") or {})):
+    print("ocupada")
 else:
-    taken = port in (config.get("TCP") or {})
-sys.exit(0 if taken else 1)' "$PORT" "$TARGET"
-}
-if port_is_taken; then
-  die "já há outro serviço publicado na porta $PORT (veja: tailscale serve status). Use outra: scripts/setup_tailscale.sh 8443"
-fi
+    print("livre")' "$SERVE_CONFIG" "$PORT" "$TARGET")" || die "não entendi a configuração do Tailscale (tailscale serve status --json)"
+case "$SITUATION" in
+  livre) ;;
+  internet) die "a porta $PORT está aberta para a internet pelo Tailscale Funnel. Use outra: scripts/setup_tailscale.sh 8443" ;;
+  *) die "já há outro serviço publicado na porta $PORT (veja: tailscale serve status). Use outra: scripts/setup_tailscale.sh 8443" ;;
+esac
 
 echo "==> Publicando com HTTPS na sua rede privada"
 sudo tailscale serve --bg --https="$PORT" "$TARGET"

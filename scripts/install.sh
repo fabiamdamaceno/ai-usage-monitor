@@ -58,10 +58,18 @@ install -Dm755 "$ROOT/daemon/target/release/ai-usage-daemon" "$HOME/.local/bin/a
 echo "==> Gravando a configuração em $ENV_FILE"
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
-ENV_VARS=("PATH=$PATH")
+BINS=()
 for pair in CODEX_BIN:codex AGY_BIN:agy CLAUDE_BIN:claude; do
-  if bin="$(command -v "${pair#*:}" 2>/dev/null)"; then ENV_VARS+=("${pair%%:*}=$bin"); fi
+  var="${pair%%:*}"
+  bin="$(command -v "${pair#*:}" 2>/dev/null || true)"
+  if [[ -z "$bin" && -r "$ENV_FILE" ]]; then
+    # Este terminal pode não enxergar uma CLI que já funcionava (nvm não carregado, por exemplo)
+    old="$(sed -n "s/^$var=//p" "$ENV_FILE" | tail -1)"
+    if [[ -x "$old" ]]; then bin="$old"; PATH="$PATH:$(dirname "$old")"; fi
+  fi
+  if [[ -n "$bin" ]]; then BINS+=("$var=$bin"); fi
 done
+ENV_VARS=("PATH=$PATH" "${BINS[@]}")
 if [[ -n "$MIRROR_URL" ]]; then ENV_VARS+=("AI_USAGE_UPSTREAM_URL=$MIRROR_URL"); fi
 {
   echo "# Gerado por scripts/install.sh. Ajustes seus vão em daemon.local.env."
@@ -76,29 +84,45 @@ systemctl --user daemon-reload
 systemctl --user enable --quiet ai-usage-daemon.service
 systemctl --user restart ai-usage-daemon.service
 
-if [[ "$DESKTOP" == auto ]] && command -v cinnamon >/dev/null; then
-  echo "==> Instalando o applet do Cinnamon e a janela"
-  install -Dm755 "$ROOT/desktop-cinnamon/window/ai_usage_window.py" "$HOME/.local/bin/ai-usage-window"
-  mkdir -p "$HOME/.local/share/cinnamon/applets"
-  ln -sfn "$ROOT/desktop-cinnamon/applet/ai-usage-monitor@local" "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local"
-elif [[ "$DESKTOP" == auto ]]; then
-  echo "==> Este computador não usa o Cinnamon, então não há applet para a barra."
-  echo "    O serviço funciona normalmente e atende o celular e o relógio."
+WINDOW=no
+APPLET=no
+if [[ "$DESKTOP" == auto ]]; then
+  if python3 -c 'import cairo, gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
+    WINDOW=yes
+    install -Dm755 "$ROOT/desktop-cinnamon/window/ai_usage_window.py" "$HOME/.local/bin/ai-usage-window"
+  else
+    echo "==> A janela precisa de GTK3 e cairo para Python. No Debian/Ubuntu/Mint: sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0"
+    echo "    Depois de instalar, rode este script de novo."
+  fi
+  if command -v cinnamon >/dev/null; then
+    APPLET=yes
+    mkdir -p "$HOME/.local/share/cinnamon/applets"
+    ln -sfn "$ROOT/desktop-cinnamon/applet/ai-usage-monitor@local" "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local"
+  else
+    echo "==> Este computador não usa o Cinnamon, então não há applet para a barra."
+  fi
 fi
 
 echo "==> Conferindo"
+ANSWER=""
 for _ in $(seq 30); do
-  curl -fsS -m 2 http://127.0.0.1:8787/v1/health >/dev/null 2>&1 && break
+  if ANSWER="$(curl -sS -m 2 http://127.0.0.1:8787/v1/health 2>/dev/null)"; then break; fi
   sleep 1
 done
-curl -fsS -m 2 http://127.0.0.1:8787/v1/health >/dev/null || die "o serviço não respondeu. Veja: journalctl --user -u ai-usage-daemon -n 30"
-env "${ENV_VARS[@]}" "$HOME/.local/bin/ai-usage-daemon" doctor || true
+[[ -n "$ANSWER" ]] || die "o serviço não respondeu. Veja: journalctl --user -u ai-usage-daemon -n 30"
+# Só este serviço responde assim; outro programa receberia a senha de acesso do celular
+[[ "$ANSWER" == *schemaVersion* ]] || die "a porta 8787 está com outro programa. Feche-o e rode este script de novo"
 
-if [[ -L "$HOME/.local/share/cinnamon/applets/ai-usage-monitor@local" && "$DESKTOP" == auto ]]; then
+echo
+if env "${ENV_VARS[@]}" "$HOME/.local/bin/ai-usage-daemon" doctor; then
   echo
-  echo "Pronto. Para ver na barra: Configurações do Sistema → Applets → AI Usage Monitor → +"
-  echo "Para abrir em uma janela: ~/.local/bin/ai-usage-window"
+  echo "Pronto."
+else
+  echo
+  echo "Instalado, mas ainda sem dados para mostrar: resolva os itens acima."
 fi
+if [[ $APPLET == yes ]]; then echo "Para ver na barra: Configurações do Sistema → Applets → AI Usage Monitor → +"; fi
+if [[ $WINDOW == yes ]]; then echo "Para abrir em uma janela: ~/.local/bin/ai-usage-window"; fi
 
 # Num PC o serviço acompanha a sessão; só um servidor precisa dele sem ninguém logado
 if [[ "$DESKTOP" == no && "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]]; then
