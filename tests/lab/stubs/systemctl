@@ -1,0 +1,31 @@
+#!/bin/bash
+# systemctl --user simulado: o serviço vive enquanto o comando do laboratório roda.
+words=(); for x in "$@"; do [[ $x == -* ]] || words+=("$x"); done
+enabled=$HOME/.fake/enabled
+pidfile=/run/lab/pid
+config=$HOME/.config/ai-usage-monitor
+
+running() { [ -f $pidfile ] && kill -0 "$(cat $pidfile)" 2>/dev/null; }
+stop() { running && kill "$(cat $pidfile)"; rm -f $pidfile; sleep .3; }
+start() {
+  [ -f "$HOME/.config/systemd/user/ai-usage-daemon.service" ] || { echo "Unit ai-usage-daemon.service not found." >&2; exit 5; }
+  stop
+  (
+    while IFS= read -r line; do [[ $line == \#* || -z $line ]] || export "$line"; done \
+      < <(cat "$config/daemon.env" "$config/daemon.local.env" 2>/dev/null)
+    exec setsid "$HOME/.local/bin/ai-usage-daemon" >>"$HOME/.fake/journal" 2>&1 </dev/null
+  ) &
+  echo $! > $pidfile
+}
+
+case "${words[0]}" in
+  show-environment|daemon-reload) ;;
+  is-system-running) echo running ;;
+  enable) touch "$enabled"; [[ " $* " == *" --now "* ]] && start ;;
+  disable) rm -f "$enabled"; [[ " $* " == *" --now "* ]] && stop ;;
+  start|restart) start ;;
+  stop) stop ;;
+  status|is-active) if running; then echo "active (running)"; else echo inactive; exit 3; fi ;;
+  *) echo "systemctl simulado: $*" ;;
+esac
+exit 0

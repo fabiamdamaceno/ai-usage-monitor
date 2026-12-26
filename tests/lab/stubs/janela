@@ -1,0 +1,25 @@
+#!/bin/bash
+# janela SAIDA.png [codex|gemini|claude] [5h|7d]: abre a janela GTK real em um navegador invisível e fotografa.
+# Com um provedor, abre também os Detalhes e clica nele.
+out=$1
+export DETALHES=${2:-} FRANQUIA=${3:-5h}
+broadwayd --port 9100 :9 >/dev/null 2>&1 & server=$!
+sleep 1
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:9 python3 - >/tmp/win.log 2>&1 <<'PY' & window=$!
+import os, sys
+sys.path.insert(0, os.path.expanduser("~/ai-usage-monitor/desktop-cinnamon/window"))
+from ai_usage_window import AiUsageWindow, Gtk
+win = AiUsageWindow()
+win.show_all()
+if os.environ["DETALHES"]:
+    win.btn_details.set_active(True)
+    for key in (os.environ["DETALHES"], os.environ["FRANQUIA"]):
+        win.trend_buttons[key].clicked()
+Gtk.main()
+PY
+sleep 3
+google-chrome --headless=new --no-sandbox --disable-gpu --user-data-dir=/tmp/chrome --window-size="${TELA:-700,1000}" \
+  --timeout=5000 --screenshot="$out" http://127.0.0.1:9100/ >/dev/null 2>&1
+kill $window $server 2>/dev/null
+grep -v "PyGIWarning\|gi.repository" /tmp/win.log
+[ -s "$out" ] && echo "foto em $out"

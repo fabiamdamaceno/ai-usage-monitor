@@ -1,0 +1,5 @@
+#!/bin/sh
+D=$HOME/.fake; [ -f $D/no-tailscale ] && { echo "tailscale: command not found" >&2; exit 127; }
+case "$1 $2" in "serve status") if [ "$3" = --json ]; then cat $D/serve.json 2>/dev/null || echo '{}'; elif [ -f $D/serve.json ]; then echo "https://pc-da-ana.exemplo.ts.net (tailnet only)"; else echo "No serve config"; fi;;
+ "serve reset") rm -f $D/serve.json;; "serve "*) p=443; for x in "$@"; do case $x in --https=*) p=${x#*=};; esac; t=$x; done; echo "{\"TCP\":{\"$p\":{\"HTTPS\":true}},\"Web\":{\"pc-da-ana.exemplo.ts.net:$p\":{\"Handlers\":{\"/\":{\"Proxy\":\"$t\"}}}}}" > $D/serve.json; echo "Available within your tailnet";;
+ "status "*) if [ "$2" = --json ]; then echo '{"BackendState":"Running","Self":{"DNSName":"pc-da-ana.exemplo.ts.net."}}'; else [ -f $D/ts-out ] && { echo "Logged out."; exit 1; }; echo "100.64.0.1 pc-da-ana ana@ linux -"; fi;; "up "*) rm -f $D/ts-out;; esac

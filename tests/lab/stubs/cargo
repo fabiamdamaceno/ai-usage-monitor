@@ -1,0 +1,4 @@
+#!/bin/sh
+# Entrega o serviço real, já compilado fora do laboratório
+out="$HOME/ai-usage-monitor/daemon/target/release"
+mkdir -p "$out" && cp /lab-bin/ai-usage-daemon "$out/ai-usage-daemon" && echo "    Finished release (compilação simulada)"

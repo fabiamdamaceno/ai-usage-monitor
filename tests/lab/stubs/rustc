@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "rustc $(cat $HOME/.fake/rust 2>/dev/null || echo 1.90.0) (simulado)"

@@ -8,7 +8,7 @@ Siga [docs/instalar-com-ia.md](docs/instalar-com-ia.md), incluindo as regras sob
 
 - Nunca leia, imprima ou grave em commits o token (`api.token`, `upstream.token`) nem credenciais das CLIs.
 - Um provedor que falha mantém a última leitura real, marcada como antiga. Nunca estime ou invente um percentual.
-- As regras de ritmo existem em Rust (`daemon/src/domain.rs`) e em Kotlin (`PaceEngine.kt`). Mude as duas juntas.
+- O ritmo (ok, atenção, crítico, esgotado) é decidido só no serviço (`daemon/src/domain.rs`). As telas usam o `paceStatus` que recebem. Só os limites de idade do dado se repetem, em `PaceEngine.kt`.
 - Resposta incompleta ou desconhecida de uma CLI é erro, não leitura parcial: uma janela que some pode ser a que esgotou. Inclua o caso nos testes do adaptador.
 - `errorMessage` vai para outros aparelhos: use `AdapterError::public_message`, nunca a saída bruta da CLI.
 - As regras de aviso (renovada, mesmo ciclo, semana esgotada) existem em `RenewalRule.kt` e no applet (`_checkDesktopAlert`).
@@ -23,5 +23,8 @@ Antes de propor uma mudança (o build do Android precisa de `ANDROID_HOME`, em g
 cargo clippy --all-targets --manifest-path daemon/Cargo.toml -- -D warnings
 cargo test --manifest-path daemon/Cargo.toml
 node --test desktop-cinnamon/tests/applet.test.js
+tests/checar.sh   # instala e usa em uma máquina de mentira
 cd android-wear && ./gradlew :shared:test :app:assembleRelease :wear:assembleRelease
 ```
+
+Mudou tela, texto, instalação ou guia? Rode também as personas afetadas: [tests/README.md](tests/README.md). Antes de sugerir uma melhoria, veja a [régua de valor](tests/valor.md) e o que [já foi recusado](tests/decisoes.md).

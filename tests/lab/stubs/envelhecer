@@ -1,0 +1,22 @@
+#!/usr/bin/python3 -I
+"""envelhecer todos|codex|gemini|claude SEGUNDOS: para o serviço e deixa a última leitura mais antiga."""
+import json, subprocess, sys
+
+who, secs = sys.argv[1], int(sys.argv[2])
+keys = {"codex": "codex", "gemini": "antigravity", "claude": "claude"}
+subprocess.run(["systemctl", "--user", "stop", "x"])
+path = "/run/user/1000/ai-usage-monitor/state.json"
+data = json.load(open(path))
+snap = data["snapshot"]
+for prov in snap["providers"]:
+    if who != "todos" and keys[who] not in prov["id"]:
+        continue
+    prov["fetchedAt"] -= secs
+    for win in prov["buckets"][0]["windows"]:
+        win["resetsAt"] -= secs
+    if who != "todos":
+        prov["stale"] = True
+        snap["errorMessage"] = f"{who.capitalize()}: falhou ou respondeu em um formato desconhecido"
+if who == "todos":
+    snap["fetchedAt"] -= secs
+json.dump(data, open(path, "w"))

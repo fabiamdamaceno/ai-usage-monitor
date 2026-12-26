@@ -1,0 +1,2 @@
+#!/bin/sh
+tail -n 40 $HOME/.fake/journal 2>/dev/null || echo "-- No entries --"

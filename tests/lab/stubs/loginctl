@@ -1,0 +1,2 @@
+#!/bin/sh
+case "$*" in *show-user*) cat $HOME/.fake/linger 2>/dev/null || echo no;; *enable-linger*) echo yes > $HOME/.fake/linger;; esac
