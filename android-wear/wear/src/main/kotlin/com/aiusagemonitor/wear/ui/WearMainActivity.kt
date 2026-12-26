@@ -263,7 +263,8 @@ private fun ProviderBand(
     val spoken = QuotaText.describe(prov, main, now, stale)
     val mainPct = main.remainingPercent.roundToInt()
     val otherPct = other?.remainingPercent?.roundToInt()
-    val resetText = PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
+    // Old data says so with a symbol, not only with gray
+    val resetText = if (stale) "⊘" else PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
     // "100%" next to "7d 100%" is the only pair wider than the row
     val otherSize = if (mainPct == 100 && otherPct == 100) 20f else 24f
 

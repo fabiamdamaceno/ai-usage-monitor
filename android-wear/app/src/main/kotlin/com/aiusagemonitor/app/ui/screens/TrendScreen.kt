@@ -90,7 +90,6 @@ fun TrendScreen(
             return@Column
         }
 
-        // Chips row: [Codex | Gemini | Claude]   [5h | 7d]
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -104,7 +103,9 @@ fun TrendScreen(
                     onClick = { selectedId = p.id },
                 )
             }
-            Spacer(modifier = Modifier.weight(1f))
+        }
+        // On its own line: next to three providers it falls off the screen with large text
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (wid in windows.map { it.id }) {
                 FilterChipButton(
                     label = wid,

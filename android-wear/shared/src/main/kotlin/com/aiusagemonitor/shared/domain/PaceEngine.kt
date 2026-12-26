@@ -1,29 +1,18 @@
 package com.aiusagemonitor.shared.domain
 
-import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.QuotaWindow
 import com.aiusagemonitor.shared.model.SyncState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Shared deterministic pace-relative & freshness domain engine.
- * Kept 1:1 with `daemon/src/domain.rs`.
+ * Age of the data and live countdowns. The pace status itself is decided only by the daemon.
+ * The freshness limits match `evaluate_freshness` in `daemon/src/domain.rs`.
  */
 object PaceEngine {
-
-    fun evaluatePaceStatus(remainingPct: Double, timeRemainingPct: Double): PaceStatus {
-        val rem = remainingPct.coerceIn(0.0, 100.0)
-        val timeRem = timeRemainingPct.coerceIn(0.0, 100.0)
-        val paceDelta = rem - timeRem
-
-        return when {
-            rem <= 0.0 -> PaceStatus.EXHAUSTED
-            (rem <= 15.0 && timeRem > rem + 5.0) || (paceDelta <= -35.0 && rem <= 35.0) -> PaceStatus.CRITICAL
-            rem < 80.0 && paceDelta < -8.0 -> PaceStatus.WARN
-            else -> PaceStatus.OK
-        }
-    }
 
     fun evaluateFreshness(fetchedAtEpochSec: Long, nowEpochSec: Long): SyncState {
         val age = max(0L, nowEpochSec - fetchedAtEpochSec)
@@ -78,6 +67,14 @@ object PaceEngine {
         val m = s / 60L
         if (m < 60L) return "há ${m}m"
         return "há ${m / 60L}h${m % 60L}m"
+    }
+
+    /** Clock time of a reading, which stays true even on a widget that is not redrawn for a while. */
+    fun formatReadAt(epochSec: Long, nowEpochSec: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val at = Instant.ofEpochSecond(epochSec).atZone(zone)
+        val today = Instant.ofEpochSecond(nowEpochSec).atZone(zone).toLocalDate()
+        val pattern = if (at.toLocalDate() == today) "'às' HH:mm" else "dd/MM HH:mm"
+        return at.format(DateTimeFormatter.ofPattern(pattern))
     }
 
     fun formatPercent(pct: Double): String = "${pct.coerceIn(0.0, 100.0).roundToInt()}%"

@@ -16,6 +16,7 @@ class WearSyncRequestService : WearableListenerService() {
             val payload = SnapshotRepository(applicationContext).syncFromDaemon(triggerRemoteRefresh = true)
             WearSyncBridge.pushSnapshotToWatch(applicationContext, payload)
             AiUsageGlanceWidget.refresh(applicationContext)
+            AutoSyncScheduler.scheduleNext(applicationContext)
         }
     }
 }

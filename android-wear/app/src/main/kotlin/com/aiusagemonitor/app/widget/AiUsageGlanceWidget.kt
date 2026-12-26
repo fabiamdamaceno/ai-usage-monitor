@@ -54,6 +54,7 @@ import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.model.QuotaWindow
 import com.aiusagemonitor.shared.model.SyncState
+import com.aiusagemonitor.shared.theme.ThemeTokens
 import com.aiusagemonitor.shared.theme.statusColorArgb
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,7 +123,6 @@ private fun WidgetRoot(
     val snap = payload?.snapshot
     val state = if (snap != null) PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now) else SyncState.UNCONFIGURED
     val stale = PaceEngine.isStale(state)
-    val ageSecs = if (snap != null && snap.fetchedAt > 0L) (now - snap.fetchedAt).coerceAtLeast(0L) else 0L
 
     val allProviders = snap?.providers.orEmpty()
     val providers = when (providerFilter) {
@@ -139,6 +139,7 @@ private fun WidgetRoot(
     val bgColor = if (dark) Color(0xF20B0F15) else Color(0xF2FFFFFF)
     val textPrimary = ColorProvider(if (dark) Color.White else Color(0xFF11161D))
     val textSec = ColorProvider(if (dark) Color(0xFFCBD5E1) else Color(0xFF3D4858))
+    val accent = ColorProvider(Color(if (dark) ThemeTokens.Dark.colorAccentFocus else ThemeTokens.Light.colorAccentFocus))
     val textMuted = ColorProvider(if (dark) Color(0xFF8F9CAE) else Color(0xFF576375))
 
     Column(
@@ -181,8 +182,7 @@ private fun WidgetRoot(
                 providers = providers,
                 now = now,
                 stale = stale,
-                ageSecs = ageSecs,
-                state = state,
+                fetchedAt = snap?.fetchedAt ?: now,
                 dark = dark,
                 dense = dense,
                 roomy = roomy,
@@ -190,6 +190,7 @@ private fun WidgetRoot(
                 textPrimary = textPrimary,
                 textSec = textSec,
                 textMuted = textMuted,
+                accent = accent,
             )
         }
     }
@@ -203,7 +204,7 @@ private fun Layout1x1(
     dark: Boolean,
     textSec: ColorProvider,
 ) {
-    val win = prov.bindingWindow ?: return
+    val win = prov.headlineWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
     val iconArgb = statusColorArgb(prov.worstStatus, stale, dark)
     val spoken = QuotaText.describe(prov, win, now, stale)
@@ -227,7 +228,7 @@ private fun Layout1x1(
             ),
         )
         Text(
-            text = if (stale) "⊘ ${PaceEngine.formatCountdown(secs)}" else PaceEngine.formatCountdown(secs),
+            text = QuotaText.shortRenewal(secs, stale),
             style = TextStyle(color = textSec, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
         )
     }
@@ -276,7 +277,7 @@ private fun Layout2x1(
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
-                text = PaceEngine.formatCountdown(secs),
+                text = QuotaText.shortRenewal(secs, stale),
                 style = TextStyle(color = textSec, fontFamily = FontFamily.Monospace, fontSize = 11.sp),
             )
         }
@@ -329,7 +330,7 @@ private fun LayoutWide1Row(
                         ),
                     )
                     if (other != null) {
-                        val label = if (showWeeklyReset && !prov.isWeeklyExhausted) {
+                        val label = if (old) "⊘" else if (showWeeklyReset && !prov.isWeeklyExhausted) {
                             PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(other, now)).replace(" ", "")
                         } else other.id
                         Text(
@@ -388,7 +389,7 @@ private fun Layout2x2(
                     )
                     Spacer(GlanceModifier.defaultWeight())
                     Text(
-                        text = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now)),
+                        text = QuotaText.shortRenewal(PaceEngine.liveSecondsUntilReset(win, now), old),
                         style = TextStyle(color = textSec, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
                     )
                 }
@@ -414,8 +415,7 @@ private fun LayoutWideRows(
     providers: List<ProviderQuotaSnapshot>,
     now: Long,
     stale: Boolean,
-    ageSecs: Long,
-    state: SyncState,
+    fetchedAt: Long,
     dark: Boolean,
     dense: Boolean,
     roomy: Boolean,
@@ -423,6 +423,7 @@ private fun LayoutWideRows(
     textPrimary: ColorProvider,
     textSec: ColorProvider,
     textMuted: ColorProvider,
+    accent: ColorProvider,
 ) {
     val tickCount = if (isExtraWide) 40 else 25
     val barWidthPx = if (isExtraWide) 760 else 500
@@ -449,10 +450,13 @@ private fun LayoutWideRows(
                 heightPx = 40,
                 dark = dark,
             )
-            fun countdown(w: QuotaWindow) = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(w, now)).replace(" ", "")
+            fun countdown(w: QuotaWindow): String {
+                val left = PaceEngine.liveSecondsUntilReset(w, now)
+                return if (old && left == 0L) "já renovou" else PaceEngine.formatCountdown(left).replace(" ", "")
+            }
             val rightMeta = when {
                 // Only this provider failed, so the age at the bottom does not apply to it
-                prov.stale && !stale -> "⊘ ${PaceEngine.formatAge(now - prov.fetchedAt)}"
+                prov.stale && !stale -> "⊘ lido ${PaceEngine.formatReadAt(prov.fetchedAt, now)}"
                 other == null -> countdown(main)
                 prov.isWeeklyExhausted -> "${countdown(main)} · ${other.id} ${other.remainingPercent.roundToInt()}%"
                 else -> "${countdown(main)} · ${countdown(other)} ${other.remainingPercent.roundToInt()}%"
@@ -497,13 +501,13 @@ private fun LayoutWideRows(
         Spacer(GlanceModifier.height(if (dense) 3.dp else 7.dp))
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (stale) "⊘ ${PaceEngine.formatAge(ageSecs)}" else PaceEngine.formatAge(ageSecs),
+                text = (if (stale) "⊘ lido " else "Lido ") + PaceEngine.formatReadAt(fetchedAt, now),
                 style = TextStyle(color = textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
                 text = "Sync",
-                style = TextStyle(color = ColorProvider(Color(0xFF63B3FF)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                style = TextStyle(color = accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp),
                 modifier = GlanceModifier.clickable(actionRunCallback<RefreshWidgetAction>()),
             )
         }

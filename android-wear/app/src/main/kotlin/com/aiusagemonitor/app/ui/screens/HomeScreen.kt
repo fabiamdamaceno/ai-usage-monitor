@@ -94,6 +94,7 @@ fun HomeScreen(
                 color = palette.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
             )
             OutlinedButton(
                 onClick = onSync,
@@ -203,7 +204,7 @@ fun HomeScreen(
             text = if (stale) {
                 "⊘ Sem dados novos ${PaceEngine.formatAge(ageSecs)}"
             } else {
-                "Atualizado ${PaceEngine.formatAge(ageSecs)} · traço branco = tempo que falta"
+                "Atualizado ${PaceEngine.formatAge(ageSecs)} · traço = tempo que falta"
             },
             color = palette.textMuted,
             fontFamily = FontFamily.Monospace,

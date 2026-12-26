@@ -116,7 +116,8 @@ class AiUsageTileService : TileService() {
         val main = prov.headlineWindow ?: return Spacer.Builder().build()
         val other = prov.secondaryWindow
         val mainColor = statusColorArgb(main.paceStatus, stale)
-        val reset = PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
+        // Old data says so with a symbol, not only with gray
+        val reset = if (stale) "⊘" else PaceEngine.formatShortCountdown(PaceEngine.liveSecondsUntilReset(main, now))
 
         val details = Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_END)

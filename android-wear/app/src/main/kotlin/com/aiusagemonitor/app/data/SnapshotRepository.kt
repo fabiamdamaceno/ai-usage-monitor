@@ -2,7 +2,6 @@ package com.aiusagemonitor.app.data
 
 import android.content.Context
 import com.aiusagemonitor.app.notifications.QuotaNotifier
-import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.CreditsInfo
 import com.aiusagemonitor.shared.model.CyclePoint
@@ -90,7 +89,7 @@ class SnapshotRepository(
             is ApiResult.Ok -> {
                 when (val s = api.fetchSnapshot(url, token)) {
                     is ApiResult.Ok -> "Conectado · ${s.data.snapshot.providers.size} provedores"
-                    is ApiResult.AuthError -> "Servidor encontrado, mas a senha de acesso está errada"
+                    is ApiResult.AuthError -> s.message
                     is ApiResult.NetworkError -> "Servidor encontrado, mas a leitura falhou: ${s.message}"
                 }
             }
@@ -126,8 +125,8 @@ class SnapshotRepository(
                                 QuotaBucket(
                                     id = "codex",
                                     windows = listOf(
-                                        QuotaWindow("5h", 300, 44.0, 56.0, c5Reset, 8_100, 45.0, 11.0, PaceEngine.evaluatePaceStatus(56.0, 45.0), true),
-                                        QuotaWindow("7d", 10080, 34.0, 66.0, c7Reset, 579_000, 95.7, -29.7, PaceEngine.evaluatePaceStatus(66.0, 95.7), false),
+                                        QuotaWindow("5h", 300, 44.0, 56.0, c5Reset, 8_100, 45.0, 11.0, PaceStatus.OK, true),
+                                        QuotaWindow("7d", 10080, 34.0, 66.0, c7Reset, 579_000, 95.7, -29.7, PaceStatus.WARN, false),
                                     )
                                 )
                             ),
@@ -142,8 +141,8 @@ class SnapshotRepository(
                                 QuotaBucket(
                                     id = "gemini_models",
                                     windows = listOf(
-                                        QuotaWindow("5h", 300, 59.0, 41.0, g5Reset, 3_720, 20.7, 20.3, PaceEngine.evaluatePaceStatus(41.0, 20.7), true),
-                                        QuotaWindow("7d", 10080, 15.0, 85.0, g7Reset, 590_400, 97.6, -12.6, PaceEngine.evaluatePaceStatus(85.0, 97.6), false),
+                                        QuotaWindow("5h", 300, 59.0, 41.0, g5Reset, 3_720, 20.7, 20.3, PaceStatus.OK, true),
+                                        QuotaWindow("7d", 10080, 15.0, 85.0, g7Reset, 590_400, 97.6, -12.6, PaceStatus.OK, false),
                                     )
                                 )
                             ),
@@ -156,8 +155,8 @@ class SnapshotRepository(
                                 QuotaBucket(
                                     id = "claude",
                                     windows = listOf(
-                                        QuotaWindow("5h", 300, 22.0, 78.0, a5Reset, 12_600, 70.0, 8.0, PaceEngine.evaluatePaceStatus(78.0, 70.0), false),
-                                        QuotaWindow("7d", 10080, 38.0, 62.0, a7Reset, 345_600, 57.1, 4.9, PaceEngine.evaluatePaceStatus(62.0, 57.1), true),
+                                        QuotaWindow("5h", 300, 22.0, 78.0, a5Reset, 12_600, 70.0, 8.0, PaceStatus.OK, false),
+                                        QuotaWindow("7d", 10080, 38.0, 62.0, a7Reset, 345_600, 57.1, 4.9, PaceStatus.OK, true),
                                     )
                                 )
                             ),

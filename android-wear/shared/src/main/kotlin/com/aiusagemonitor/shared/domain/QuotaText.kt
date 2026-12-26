@@ -22,6 +22,13 @@ object QuotaText {
         else -> "Renovando…"
     }
 
+    /** Countdown for narrow spaces. Old data says so with a symbol, never only with gray. */
+    fun shortRenewal(secsLeft: Long, stale: Boolean): String = when {
+        !stale -> PaceEngine.formatCountdown(secsLeft)
+        secsLeft > 0L -> "⊘ ${PaceEngine.formatCountdown(secsLeft)}"
+        else -> "⊘"
+    }
+
     /** One full sentence for screen readers. */
     fun describe(provider: ProviderQuotaSnapshot, win: QuotaWindow, now: Long, stale: Boolean): String {
         val window = when (win.id) {

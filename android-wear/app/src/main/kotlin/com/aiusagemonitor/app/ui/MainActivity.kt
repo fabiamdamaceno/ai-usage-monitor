@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
                     payload = synced
                     AiUsageGlanceWidget.refresh(applicationContext)
                     WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
+                    // After the reading, so a server that came back is asked at the normal pace again
+                    AutoSyncScheduler.scheduleNext(applicationContext)
                     isSyncing = false
                     if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
                 }
@@ -131,7 +133,6 @@ class MainActivity : ComponentActivity() {
                 val obs = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME && repo.prefs.daemonUrl.isNotBlank()) {
                         triggerSync(remoteRefresh = false)
-                        AutoSyncScheduler.scheduleNext(applicationContext)
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(obs)
@@ -216,6 +217,7 @@ class MainActivity : ComponentActivity() {
                                         AiUsageGlanceWidget.refresh(applicationContext)
                                         WearSyncBridge.pushConfigToWatch(applicationContext, u, t)
                                         WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
+                                        AutoSyncScheduler.scheduleNext(applicationContext)
                                         if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
                                     }
                                 },

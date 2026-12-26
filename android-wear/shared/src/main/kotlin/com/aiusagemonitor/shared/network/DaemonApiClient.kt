@@ -1,13 +1,14 @@
 package com.aiusagemonitor.shared.network
 
 import com.aiusagemonitor.shared.model.ClientStatePayload
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 sealed class ApiResult<out T> {
     data class Ok<T>(val data: T) : ApiResult<T>()
@@ -69,15 +70,17 @@ class DaemonApiClient(
             }
             when (val code = conn.responseCode) {
                 in 200..299 -> ApiResult.Ok(parse(conn.inputStream.bufferedReader().use { it.readText() }))
-                401, 403 -> ApiResult.AuthError(code, "Senha de acesso recusada pelo servidor")
+                401, 403 -> ApiResult.AuthError(code, "Senha de acesso recusada. Rode `ai-usage-daemon pair` no computador e leia o QR code de novo")
                 else -> ApiResult.NetworkError("O servidor respondeu com erro $code")
             }
         } catch (e: UnknownHostException) {
             ApiResult.NetworkError("Endereço não encontrado. O Tailscale está ligado?")
         } catch (e: SocketTimeoutException) {
             ApiResult.NetworkError("O servidor não respondeu. Ele está ligado?")
+        } catch (e: IOException) {
+            ApiResult.NetworkError("Não consegui falar com o servidor. Confira a internet, o Tailscale e se o computador está ligado")
         } catch (e: Exception) {
-            ApiResult.NetworkError("Não consegui ler a resposta do servidor (${e.javaClass.simpleName})")
+            ApiResult.NetworkError("O servidor respondeu em um formato desconhecido. Atualize o app e o serviço")
         } finally {
             conn?.disconnect()
         }

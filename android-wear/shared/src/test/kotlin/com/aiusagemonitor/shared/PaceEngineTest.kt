@@ -1,30 +1,17 @@
 package com.aiusagemonitor.shared
 
 import com.aiusagemonitor.shared.domain.PaceEngine
-import com.aiusagemonitor.shared.model.PaceStatus
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.network.DaemonApiClient
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaceEngineTest {
-
-    @Test
-    fun paceRelativeRulesMatchRustDaemon() {
-        // 18% left with 25m until reset (8.3% time) -> green OK
-        assertEquals(PaceStatus.OK, PaceEngine.evaluatePaceStatus(18.0, 8.3))
-        // Early weekly window buffer: 84% left with 96.2% time -> green OK
-        assertEquals(PaceStatus.OK, PaceEngine.evaluatePaceStatus(84.0, 96.2))
-        // Mid-window accelerated burn: 46% left with 76.7% time -> WARN
-        assertEquals(PaceStatus.WARN, PaceEngine.evaluatePaceStatus(46.0, 76.7))
-        // Near limit with time left: 12% left with 34% time -> CRITICAL
-        assertEquals(PaceStatus.CRITICAL, PaceEngine.evaluatePaceStatus(12.0, 34.0))
-        // Exhausted: 0% -> EXHAUSTED
-        assertEquals(PaceStatus.EXHAUSTED, PaceEngine.evaluatePaceStatus(0.0, 26.0))
-    }
 
     @Test
     fun freshnessTransitionsMatchSpec() {
@@ -35,6 +22,21 @@ class PaceEngineTest {
         assertTrue(PaceEngine.isStale(SyncState.STALE))
         assertTrue(PaceEngine.isStale(SyncState.OFFLINE))
         assertFalse(PaceEngine.isStale(SyncState.FRESH))
+    }
+
+    @Test
+    fun readingTimeCarriesTheDateWhenItIsNotFromToday() {
+        val utc = ZoneId.of("UTC")
+        val readAt = 1_797_700_000L // 2026-12-19 17:06 UTC
+        assertEquals("às 17:06", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc))
+        assertEquals("19/12 17:06", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc))
+    }
+
+    @Test
+    fun shortRenewalMarksOldDataWithoutRelyingOnColor() {
+        assertEquals("1h34m", QuotaText.shortRenewal(5_640, stale = false))
+        assertEquals("⊘ 1h34m", QuotaText.shortRenewal(5_640, stale = true))
+        assertEquals("⊘", QuotaText.shortRenewal(0, stale = true))
     }
 
     @Test

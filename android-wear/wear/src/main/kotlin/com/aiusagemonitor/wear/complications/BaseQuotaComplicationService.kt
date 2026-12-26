@@ -92,12 +92,12 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
         val stale = PaceEngine.isStale(state)
 
         val prov = snap?.providers?.firstOrNull { it.kind == targetKind }
-        val win = if (targetWindowId == "7d") prov?.window7d else prov?.window5h
+        // A spent week blocks the 5h quota too, so its 0% takes the place of a number nobody can use
+        val win = if (targetWindowId == "7d" || prov?.isWeeklyExhausted == true) prov?.window7d else prov?.window5h
 
         val pct = win?.remainingPercent?.toFloat()?.coerceIn(0f, 100f)
         val resetsAt = win?.resetsAt ?: (now + 3600L)
-        // Keeps the real 5h number, but not in green while a spent week makes it unusable
-        val status = if (prov?.isWeeklyExhausted == true) PaceStatus.EXHAUSTED else win?.paceStatus ?: PaceStatus.UNKNOWN
+        val status = win?.paceStatus ?: PaceStatus.UNKNOWN
 
         return buildData(
             type = request.complicationType,
@@ -106,7 +106,7 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
             status = status,
             stale = win == null || stale || prov?.stale == true,
             hasData = win != null,
-            desc = "${prov?.shortName ?: targetKind.name} $targetWindowId",
+            desc = "${prov?.shortName ?: targetKind.name} ${win?.id ?: targetWindowId}",
         )
     }
 
