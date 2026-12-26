@@ -2,6 +2,9 @@
 # Regressão rápida, sem IA: repete no laboratório os problemas que as personas já encontraram.
 #
 #   tests/checar.sh
+
+# Os comandos entre aspas simples são interpretados dentro do laboratório, não aqui
+# shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -47,7 +50,7 @@ outro_ambiente() {
   out="$(LAB_SEM=cinnamon $LAB --nova checar-gnome 'scripts/install.sh' 2>&1)"
   check João "sem Cinnamon, instala e explica" "não usa o Cinnamon" "$out"
   check João "sem Cinnamon, o serviço funciona" "[ok]    Serviço em execução" "$out"
-  check João "sem Cinnamon, a janela é instalada e oferecida" "~/.local/bin/ai-usage-window" "$out"
+  check João "sem Cinnamon, a janela é instalada e oferecida" "/.local/bin/ai-usage-window" "$out"
   out="$($LAB checar-gnome '[ -x ~/.local/bin/ai-usage-window ] && echo tem-janela' 2>&1)"
   check João "o comando oferecido existe" "tem-janela" "$out"
 }

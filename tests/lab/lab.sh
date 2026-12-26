@@ -4,6 +4,9 @@
 #   tests/lab/lab.sh NOME 'comandos'    usa (ou cria) a máquina NOME
 #   tests/lab/lab.sh --nova NOME        recria a máquina NOME com o código atual
 #   LAB_SEM="cinnamon tailscale" tests/lab/lab.sh NOME '…'    sem esses programas
+
+# Os comandos entre aspas simples são interpretados dentro do laboratório, não aqui
+# shellcheck disable=SC2016
 set -euo pipefail
 
 LAB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
