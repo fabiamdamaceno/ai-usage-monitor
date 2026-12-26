@@ -98,7 +98,11 @@ button.aiu-btn {
 button.aiu-btn:hover {
   background-color: #2A3442;
 }
-button.aiu-btn:checked {
+button.aiu-btn:focus {
+  border: 1px solid #FFFFFF;
+  box-shadow: 0 0 0 1px #FFFFFF;
+}
+button.aiu-btn:checked, button.aiu-btn.aiu-btn-on {
   background-color: #0E1116;
   border: 1px solid #63B3FF;
   color: #63B3FF;
@@ -137,7 +141,9 @@ STATE_WORDS = {
     "auth_expired": "Falta login",
     "unconfigured": "Sem dados",
 }
-DOCTOR_HINT = "No terminal: ai-usage-daemon doctor"
+DOCTOR_HINT = "No terminal: ~/.local/bin/ai-usage-daemon doctor"
+# A provider read this long before the others has failed since then, even if it is not old yet
+LAGGING_SECS = 120
 
 
 def fmt_pct(value: float) -> str:
@@ -575,10 +581,18 @@ class BurnDownChartWidget(Gtk.DrawingArea):
         return False
 
 
+def usable_screen_height() -> int:
+    display = Gdk.Display.get_default()
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    # Some displays report no size at all
+    return (monitor.get_workarea().height if monitor else 0) or 768
+
+
 class AiUsageWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title="AI Usage Monitor")
-        self.set_default_size(460, 420)
+        self.set_default_size(460, -1)
+        self._fitted_to: tuple | None = None
         self.set_border_width(14)
         for icon_candidate in (
             Path.home() / ".local/share/cinnamon/applets/ai-usage-monitor@local/icon.png",
@@ -628,7 +642,17 @@ class AiUsageWindow(Gtk.Window):
 
         # Dynamic Multi-Provider Container (Codex, Gemini, Claude)
         self.providers_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        root.pack_start(self.providers_box, False, False, 0)
+        # Grows with its content and scrolls when the screen is too short for the details
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        body.pack_start(self.providers_box, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_propagate_natural_height(True)
+        # What is left after the title bar, the header, the footer and the margins
+        scroll.set_max_content_height(max(300, usable_screen_height() - 185))
+        self.scroll = scroll
+        scroll.add(body)
+        root.pack_start(scroll, True, True, 0)
 
         # Collapsible On-Demand Details
         self.details_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -649,31 +673,34 @@ class AiUsageWindow(Gtk.Window):
         hist_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         hist_card.get_style_context().add_class("aiu-card")
         h_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        lbl_hh = Gtk.Label(label="Burn-down (0–100%)", xalign=0)
-        lbl_hh.get_style_context().add_class("aiu-gauge-title")
-        h_top.pack_start(lbl_hh, True, True, 0)
+        self.lbl_chart = Gtk.Label(xalign=0)
+        self.lbl_chart.get_style_context().add_class("aiu-gauge-title")
+        h_top.pack_start(self.lbl_chart, True, True, 0)
+        self.trend_buttons: dict[str, Gtk.Button] = {}
         for kind, lbl in (("codex", "Codex"), ("gemini", "Gemini"), ("claude", "Claude")):
             b = Gtk.Button(label=lbl)
             b.get_style_context().add_class("aiu-btn")
             b.connect("clicked", self._on_select_trend_prov, kind)
+            self.trend_buttons[kind] = b
             h_top.pack_start(b, False, False, 0)
         for wid in ("5h", "7d"):
             b = Gtk.Button(label=wid)
             b.get_style_context().add_class("aiu-btn")
             b.connect("clicked", self._on_select_trend_win, wid)
+            self.trend_buttons[wid] = b
             h_top.pack_start(b, False, False, 0)
         hist_card.pack_start(h_top, False, False, 0)
 
         self.chart = BurnDownChartWidget()
         hist_card.pack_start(self.chart, True, True, 0)
         self.details_box.pack_start(hist_card, True, True, 0)
-        root.pack_start(self.details_box, True, True, 0)
+        body.pack_start(self.details_box, True, True, 0)
 
         # Minimal Footer
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.lbl_status = Gtk.Label(label="Aguardando o serviço…", xalign=0)
         self.lbl_status.get_style_context().add_class("aiu-muted")
-        lbl_leg = Gtk.Label(label="traço branco = tempo que falta", xalign=1)
+        lbl_leg = Gtk.Label(label="% = o que resta · traço = tempo que falta", xalign=1)
         lbl_leg.get_style_context().add_class("aiu-muted")
         foot.pack_start(self.lbl_status, True, True, 0)
         foot.pack_start(lbl_leg, False, False, 0)
@@ -688,13 +715,31 @@ class AiUsageWindow(Gtk.Window):
             btn.set_label("Detalhes ▴")
             self.details_box.set_no_show_all(False)
             self.details_box.show_all()
-            self.resize(460, 660)
-            self._render()
+            # On a short screen they open below the fold; wait for the new height before going there
+            GLib.timeout_add(200, self._scroll_to_details)
         else:
             btn.set_label("Detalhes ▾")
             self.details_box.hide()
             self.details_box.set_no_show_all(True)
-            self.resize(460, 420)
+        self._render()
+
+    def _scroll_to_details(self) -> bool:
+        position = self.scroll.get_vadjustment()
+        position.set_value(position.get_upper())
+        return False
+
+    def _fit_height(self) -> None:
+        """Follows the content only when its blocks change, so a size chosen by the person stays."""
+        blocks = (len(self.providers_box.get_children()), self.btn_details.get_active())
+        if blocks != self._fitted_to:
+            self._fitted_to = blocks
+            GLib.idle_add(self._resize_to_content)
+
+    def _resize_to_content(self) -> bool:
+        # Measured from the content: the window's own height may include a title bar resize() leaves out
+        content = self.get_child().get_preferred_height()[1]
+        self.resize(self.get_size()[0], content + 2 * self.get_border_width())
+        return False
 
     def _on_select_trend_prov(self, _btn: Gtk.Button, kind: str) -> None:
         self.trend_prov_kind = kind
@@ -773,6 +818,7 @@ class AiUsageWindow(Gtk.Window):
             self.lbl_status.set_text("⊘ Sem dados")
             self._add_notice(f"○ O serviço ainda não enviou dados. {DOCTOR_HINT}")
             self.providers_box.show_all()
+            self._fit_height()
             return
         snap = self.payload["snapshot"]
         now = int(time.time())
@@ -820,9 +866,10 @@ class AiUsageWindow(Gtk.Window):
             pname = Gtk.Label(label=name, xalign=0)
             pname.get_style_context().add_class("aiu-prov-name")
             ph.pack_start(pname, True, True, 0)
-            if p_stale and not stale and prov.get("fetchedAt"):
-                # Only this provider failed: the general age does not apply to it
-                own_age = Gtk.Label(label=f"⊘ lido {fmt_age(now - int(prov['fetchedAt']))}", xalign=1)
+            read_at = int(prov.get("fetchedAt") or 0)
+            if read_at and read_at < int(snap.get("fetchedAt", 0)) - LAGGING_SECS:
+                # This provider failed before the others: the general age does not apply to it
+                own_age = Gtk.Label(label=f"⊘ lido {fmt_age(now - read_at)}", xalign=1)
                 own_age.get_style_context().add_class("aiu-muted")
                 ph.pack_start(own_age, False, False, 0)
             card.pack_start(ph, False, False, 0)
@@ -852,7 +899,7 @@ class AiUsageWindow(Gtk.Window):
                 card.pack_start(top, False, False, 0)
 
                 bar = TickBar40Widget(rem, win.get("timeRemainingPercent"), st, p_stale)
-                spoken = [name, win.get("id", ""), f"restam {fmt_pct(rem)}", word, fmt_renewal(secs_left, p_stale)]
+                spoken = [name, win.get("id", ""), f"restam {fmt_pct(rem)}", "dado antigo" if p_stale else word, fmt_renewal(secs_left, p_stale)]
                 bar.get_accessible().set_name(", ".join(s for s in spoken if s))
                 card.pack_start(bar, False, False, 0)
 
@@ -882,6 +929,18 @@ class AiUsageWindow(Gtk.Window):
             sel_w = next((w for w in ws if w.get("id") == self.trend_win_id), ws[0] if ws else None)
         series_map = self.payload.get("cycleSeries", {}) if self.payload else {}
         series = series_map.get(f"{sel_p['id']}:{sel_w['id']}", []) if (sel_p and sel_w) else []
+        kinds = {provider_icon_kind(pr.get("id", "")) for pr in providers}
+        shown = {provider_icon_kind(sel_p.get("id", "")) if sel_p else None, sel_w.get("id") if sel_w else None}
+        for key, button in self.trend_buttons.items():
+            button.set_visible(key in kinds or key in ("5h", "7d"))
+            style = button.get_style_context()
+            (style.add_class if key in shown else style.remove_class)("aiu-btn-on")
+        if sel_p and sel_w:
+            name = provider_short_name(sel_p.get("id", ""), sel_p.get("displayName", ""))
+            self.lbl_chart.set_text(f"{name} · {sel_w.get('id')}")
+        else:
+            self.lbl_chart.set_text("Sem dados")
+        self._fit_height()
         self.chart.update_chart(sel_p, sel_w, series, stale or bool(sel_p and sel_p.get("stale")))
 
 

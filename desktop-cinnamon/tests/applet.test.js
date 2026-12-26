@@ -168,6 +168,15 @@ test("shows the age of the one provider that failed", () => {
   assert.ok(texts.includes("Já renovou"));
 });
 
+test("a failed provider shows its age before turning old, and when all of them fail", () => {
+  const provider = (secsAgo) => ({ id: "openai-codex", stale: secsAgo > 600, fetchedAt: NOW - secsAgo, buckets: [{ windows: [win("5h", 80)] }] });
+  assert.ok(body(payload([], { providers: [provider(540)] })).includes("⊘ lido há 9m"));
+  assert.ok(!body(payload([], { providers: [provider(60)] })).some((t) => t.includes("lido")));
+  const allFailed = payload([], { providers: [provider(18000)] });
+  allFailed.snapshot.syncState = "offline";
+  assert.ok(body(allFailed).includes("⊘ lido há 5h0m"));
+});
+
 test("a missing login is told in plain words", () => {
   const state = payload([], { providers: [] });
   state.snapshot.syncState = "auth_expired";

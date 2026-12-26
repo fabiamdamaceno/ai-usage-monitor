@@ -66,7 +66,9 @@ const STATE_WORDS = {
   auth_expired: "Falta login",
   unconfigured: "Sem dados"
 };
-const LEGEND = "traço branco = tempo que falta";
+// A provider read this long before the others has failed since then, even if it is not old yet
+const LAGGING_SECS = 120;
+const LEGEND = "% = o que resta · traço = tempo que falta";
 
 function statusWord(status, stale) {
   return stale ? null : STATUS_WORDS[status] || null;
@@ -355,13 +357,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
     hdr.add_child(hRight);
     this.popRoot.add_child(hdr);
 
-    // 4 Interactive Tabs
+    // Tabs
     const tabsBox = new St.BoxLayout({ vertical: false, style_class: "aiu-tabs" });
     this.tabButtons = {};
     for (const [id, label] of [
       ["agora", "Agora"],
       ["tendencia", "Tendência"],
-      ["provedores", "Provedores"],
       ["sistema", "Sistema"]
     ]) {
       const btn = new St.Button({
@@ -430,8 +431,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
         shortName: providerShortName(p.id, p.displayName),
         iconKind: providerIconKind(p.id),
         stale: stale || p.stale === true,
-        // Only this provider failed: the general age does not apply to it
-        ownAgeSecs: !stale && p.stale === true && p.fetchedAt ? Math.max(0, now - p.fetchedAt) : null,
+        // This provider failed before the others: the general age does not apply to it
+        ownAgeSecs: p.fetchedAt && p.fetchedAt < (snap.fetchedAt || 0) - LAGGING_SECS ? Math.max(0, now - p.fetchedAt) : null,
         windows: liveWins,
         w5,
         w7,
@@ -933,11 +934,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.footLeft.text = v.stale
       ? `⊘ ${STATE_WORDS[v.state]}${v.ageSecs ? ` · ${fmtAge(v.ageSecs)}` : ""}`
       : `Atualizado ${fmtAge(v.ageSecs)}`;
-    this.footRight.text = this.activeTab === "agora" ? LEGEND : (this.density || "M3-Dual");
+    this.footRight.text = this.activeTab === "agora" ? LEGEND : "";
 
     if (this.activeTab === "agora") this._renderTabAgora(v);
     else if (this.activeTab === "tendencia") this._renderTabTendencia(v);
-    else if (this.activeTab === "provedores") this._renderTabProvedores(v);
     else this._renderTabSistema(v);
   }
 
@@ -950,14 +950,14 @@ class AiUsageMonitorApplet extends Applet.Applet {
   // Main view: one card per connected provider
   _renderTabAgora(v) {
     if (v.providers.length === 0) {
-      this._addBanner(`○ ${v.errorMessage || "O serviço ainda não enviou dados. Veja: ai-usage-daemon doctor"}`, "aiu-banner-stale");
+      this._addBanner(`○ ${v.errorMessage || "O serviço ainda não enviou dados. Veja: ~/.local/bin/ai-usage-daemon doctor"}`, "aiu-banner-stale");
       return;
     }
 
     if (v.stale) {
       const what = v.state === "auth_expired" ? "Falta login" : "Sem dados novos";
       // "stale" means the service itself went quiet; its own failures come with a reason
-      const hint = v.state === "stale" ? "O serviço parou de atualizar. No terminal: ai-usage-daemon doctor" : null;
+      const hint = v.state === "stale" ? "O serviço parou de atualizar. No terminal: ~/.local/bin/ai-usage-daemon doctor" : null;
       const why = [v.errorMessage, hint].filter(Boolean).map((t) => `\n${t}`).join("");
       this._addBanner(`⊘ ${what}. Último de ${fmtAge(v.ageSecs)}${why}`, "aiu-banner-stale");
     } else {
@@ -1069,42 +1069,6 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.bodyBox.add_child(meta);
   }
 
-  _renderTabProvedores(v) {
-    const byKind = {};
-    for (const p of v.providers) byKind[p.iconKind] = p;
-
-    const specs = [
-      { kind: "codex", title: "ChatGPT & Codex", source: "codex app-server", fallbackColor: COLORS.stale },
-      { kind: "gemini", title: "Google Antigravity / Gemini", source: "agy usage --json", fallbackColor: COLORS.stale },
-      { kind: "claude", title: "Claude (Anthropic)", source: "claude -p /usage", fallbackColor: COLORS.stale }
-    ];
-
-    for (const s of specs) {
-      const active = byKind[s.kind];
-      const row = new St.BoxLayout({
-        vertical: false,
-        style_class: active ? "aiu-card-binding" : "aiu-card",
-        style: "spacing: 12px;"
-      });
-      const rgb = active
-        ? iconColor(active)
-        : s.fallbackColor;
-      row.add_child(makeIconActor(s.kind, 22, rgb));
-
-      const col = new St.BoxLayout({ vertical: true, style: "spacing: 3px;", x_expand: true });
-      col.add_child(new St.Label({
-        text: active ? `${s.title} · Ativo` : `${s.title} · Sem dados`,
-        style_class: active ? "aiu-provider-name" : "aiu-mono-sm"
-      }));
-      const sub = active && active.windows.length > 0
-        ? active.windows.map((w) => `${w.id} ${Math.round(w.remainingPercent)}% (${fmtCountdown(w.liveSecsLeft)})`).join(" · ")
-        : s.source;
-      col.add_child(new St.Label({ text: sub, style_class: "aiu-muted" }));
-      row.add_child(col);
-      this.bodyBox.add_child(row);
-    }
-  }
-
   _renderTabSistema(v) {
     const densCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
     densCard.add_child(new St.Label({ text: "Densidade na barra", style_class: "aiu-header-title" }));
@@ -1145,7 +1109,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     const sysCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
     sysCard.add_child(new St.Label({ text: "Serviço de coleta", style_class: "aiu-header-title" }));
     sysCard.add_child(new St.Label({ text: `Conectados: ${v.providers.map((p) => p.shortName).join(", ") || "nenhum"}`, style_class: "aiu-mono-sm" }));
-    sysCard.add_child(new St.Label({ text: `Estado: ${v.state} (${fmtAge(v.ageSecs)})`, style_class: "aiu-muted" }));
+    sysCard.add_child(new St.Label({ text: `${STATE_WORDS[v.state] || "Funcionando"} · última leitura ${fmtAge(v.ageSecs)}`, style_class: "aiu-muted" }));
     this.bodyBox.add_child(sysCard);
   }
 

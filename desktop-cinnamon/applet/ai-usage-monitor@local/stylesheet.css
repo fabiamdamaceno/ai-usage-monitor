@@ -184,14 +184,6 @@
   border: 1px solid #4A576B;
 }
 
-.aiu-card-binding {
-  padding: 11px 14px;
-  spacing: 6px;
-  border-radius: 10px;
-  background-color: #16202C;
-  border: 1px solid #58677E;
-}
-
 .aiu-kpi-big {
   font-family: "JetBrains Mono", "Ubuntu Mono", monospace;
   font-size: 22px;
