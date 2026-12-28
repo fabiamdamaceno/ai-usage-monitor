@@ -10,7 +10,7 @@ Olhe:
 - onde uma IA travaria, faria algo perigoso ou anunciaria sucesso falso;
 - máquinas comuns: Mint, Ubuntu com GNOME, Fedora, Arch, `nvm`, Pi por SSH, sem Android SDK, um provedor só;
 - o caminho do celular, que é o mais longo: algum passo falta ou está fora de ordem?
-- as três versões do README: dizem o mesmo?
+- as três versões do README (inglês em `README.md`, espanhol e português): dizem o mesmo?
 - o que sobra: texto repetido, passo desnecessário, opção que ninguém usaria;
 - `tests/README.md`: uma IA conseguiria rodar uma persona só com ele?
 

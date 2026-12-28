@@ -6,7 +6,7 @@ Designer, 3 meses de Linux Mint, assina **só o Claude**. Copia e cola comandos 
 
 ## Tarefas
 
-Só com o `README.md` e o que ele mandar abrir:
+Só com o `README.pt-BR.md` e o que ele mandar abrir:
 
 1. Em 30 segundos: o que é isto e serve para mim?
 2. Instalar, errando como iniciante: Rust antigo, depois resolvido (apague `~/.fake/rust`), e o comando na pasta errada.

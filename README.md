@@ -1,121 +1,122 @@
 # AI Usage Monitor
 
-**Português** · [English](README.en.md) · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Português](README.pt-BR.md)
 
-[![CI](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml) [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
+[![CI](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/fabiamdamaceno/ai-usage-monitor/actions/workflows/ci.yml) [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Quanto resta das suas franquias do **Codex**, **Gemini** e **Claude**, quando cada uma renova e se o seu ritmo cabe até lá. Aparece na barra do Linux, na tela inicial do Android e no relógio.
+How much is left of your **Codex**, **Gemini** and **Claude** quotas, when each one resets, and whether your pace will last until then. It sits in the Linux panel, on the Android home screen and on your watch.
 
-![AI Usage Monitor na barra do Linux, no widget do celular e no relógio](docs/img/aparelhos.jpg)
+![AI Usage Monitor in the Linux panel, in the phone widget and on the watch](docs/img/aparelhos.jpg)
 
-O número é o que **resta**. O traço branco marca o tempo que falta para renovar: barra além do traço significa ritmo tranquilo. Verde está bem, amarelo pede atenção, vermelho está no limite e cinza é dado antigo.
+The number is what is **left**. The white marker is the time left until the reset: a bar past the marker means a comfortable pace. Green is fine, yellow asks for attention, red is at the limit and gray is old data.
 
-![Barra além do traço: dá para seguir. Barra antes do traço: melhor segurar](docs/img/como-ler.jpg)
+![Bar past the marker: keep going. Bar short of the marker: slow down](docs/img/como-ler.jpg)
 
-<sub>Cena em 3D dos aparelhos em que uso o projeto. As telas são capturas reais, do mesmo instante.</sub>
+<sub>3D scene of the devices I use it on. The screens are real captures from the same moment.</sub>
 
-## Como funciona
+> **The app's interface is in Portuguese only** for now, and so is the full guide. An AI assistant can walk you through it in your language.
+
+## How it works
 
 ```text
-codex · agy · claude   (CLIs oficiais, com o seu login)
+codex · agy · claude   (official CLIs, with your login)
           │
-   ai-usage-daemon     PC ou Raspberry Pi · só escuta na própria máquina
+   ai-usage-daemon     PC or Raspberry Pi · listens only on the machine itself
           │
-          ├── applet do Cinnamon e janela   (arquivo local)
-          └── Tailscale, HTTPS privado ──► celular ──► relógio
+          ├── Cinnamon applet and window   (local file)
+          └── Tailscale, private HTTPS ──► phone ──► watch
 ```
 
-Um serviço em Rust pergunta às CLIs oficiais, a cada 2 minutos, quanto resta da sua assinatura. Se todas falham, ele espaça as tentativas. Consultar não gasta franquia. Os dados ficam entre os seus aparelhos.
+A Rust service asks the official CLIs every 2 minutes how much of your subscription is left. If all of them fail, it spaces out the attempts. Asking does not use any quota. Your data stays on your devices.
 
-## Instalar
+## Install
 
 ```bash
 git clone https://github.com/fabiamdamaceno/ai-usage-monitor.git
 cd ai-usage-monitor
 ```
 
-**Com ajuda de uma IA (mais fácil):** abra o Claude Code, Codex ou outra IA de terminal nesta pasta e peça:
+**With an AI assistant (easiest):** open Claude Code, Codex or another terminal AI in this folder and ask:
 
-> Leia docs/instalar-com-ia.md e instale para mim.
+> Read docs/instalar-com-ia.md and install it for me. Talk to me in English.
 
-**Por conta própria**, em um Linux com systemd, Rust 1.85 ou mais novo, compilador C, curl e ao menos uma das CLIs já logada em uma conta com **assinatura** (chave de API não tem franquia para mostrar):
+**On your own**, on Linux with systemd, Rust 1.85 or newer, a C compiler, curl and at least one of the CLIs already signed in to an account with a **subscription** (API keys have no quota to show):
 
-#### 1. No PC
+#### 1. On the PC
 
 ```bash
 scripts/install.sh
 ```
 
-Ao fim, cada provedor que você assina deve aparecer com `[ok]`. Se aparecer `[login]`, entre na conta com o comando indicado; a tela se atualiza em até 2 minutos. Ignore os que você não usa.
+At the end, every provider you subscribe to should show `[ok]`. If you see `[login]`, sign in with the command it gives you; the screen updates within 2 minutes. Ignore the ones you do not use.
 
-**Para ver o resultado:**
+**To see it:**
 
-- **Na barra, só no Cinnamon:** Configurações do Sistema → Applets → AI Usage Monitor → +
-- **Em uma janela:** `~/.local/bin/ai-usage-window`. É o caminho no GNOME e em outros ambientes, onde ainda não foi testada.
+- **In the panel, Cinnamon only:** System Settings → Applets → AI Usage Monitor → +
+- **In a window:** `~/.local/bin/ai-usage-window`. This is the way to go on GNOME and other desktops, where it has not been tested yet.
 
-Algo não apareceu? `~/.local/bin/ai-usage-daemon doctor` diz o que falta.
+Something missing? `~/.local/bin/ai-usage-daemon doctor` tells you what.
 
-#### 2. No celular (opcional)
+#### 2. On the phone (optional)
 
-Precisa de uma conta no [Tailscale](https://tailscale.com/download), a mesma no PC e no celular, e do [Android SDK com JDK 17 a 21](docs/instalar-com-ia.md#4-celular) para compilar o app. Um comando de cada vez:
+You need a [Tailscale](https://tailscale.com/download) account, the same one on the PC and the phone, and the [Android SDK with JDK 17 to 21](docs/instalar-com-ia.md#4-celular) to build the app. One command at a time:
 
 ```bash
-scripts/setup_tailscale.sh              # publica o serviço só para os seus aparelhos
-scripts/install_android.sh phone        # com o celular no cabo USB
-~/.local/bin/ai-usage-daemon pair       # QR code que configura o app
+scripts/setup_tailscale.sh              # publishes the service to your own devices only
+scripts/install_android.sh phone        # with the phone on USB
+~/.local/bin/ai-usage-daemon pair       # QR code that sets up the app
 ```
 
-Relógio, Raspberry Pi e problemas comuns estão no [guia completo](docs/instalar-com-ia.md).
+The watch, the Raspberry Pi and common problems are in the [full guide](docs/instalar-com-ia.md) (in Portuguese).
 
-### Atualizar
+### Update
 
 ```bash
 git pull
-scripts/install.sh                      # mantém token, histórico e modo espelho
-scripts/install_android.sh phone        # se o app mudou; o relógio, com watch IP:PORTA
+scripts/install.sh                      # keeps the token, history and mirror mode
+scripts/install_android.sh phone        # if the app changed; for the watch, use watch IP:PORT
 ```
 
-Não mova nem apague esta pasta: o applet é lido daqui. Depois de atualizar, recarregue o applet ou entre de novo na sessão.
+Do not move or delete this folder: the applet is read from here. After updating, reload the applet or log in again.
 
-### Desinstalar
+### Uninstall
 
-Os comandos estão no [guia](docs/instalar-com-ia.md#desinstalar).
+The commands are in the [guide](docs/instalar-com-ia.md#desinstalar).
 
-## O que foi testado
+## What was tested
 
-| Parte | Situação |
+| Part | Status |
 |---|---|
-| Serviço, applet e janela | Em uso no Linux Mint 21 com Cinnamon |
-| Celular | Em uso no Galaxy M35. Outros Android 9+ devem funcionar |
-| Relógio | Em uso no Galaxy Watch8 40 mm. O desenho acompanha o tamanho da tela |
-| Raspberry Pi | Ainda não testado no aparelho. O modo que faz o PC espelhar outro servidor foi testado |
+| Service, applet and window | In use on Linux Mint 21 with Cinnamon |
+| Phone | In use on a Galaxy M35. Other phones with Android 9+ should work |
+| Watch | In use on a Galaxy Watch8 40 mm. The layout follows the screen size |
+| Raspberry Pi | Not tested on the device yet. The mode that lets the PC mirror another server was tested |
 
-## Segurança
+## Security
 
-- O serviço só escuta em `127.0.0.1`. Quem leva até o celular é o Tailscale, com HTTPS, dentro da sua rede privada.
-- Toda leitura exige um token de 256 bits, criado na instalação e guardado em arquivo que só o seu usuário lê.
-- Os apps recusam `http://` fora do próprio aparelho, para o token nunca trafegar aberto.
-- O projeto não lê nem copia as credenciais das CLIs. Ele só executa os comandos delas.
+- The service listens only on `127.0.0.1`. Tailscale carries it to the phone, over HTTPS, inside your private network.
+- Every reading requires a 256-bit token, created during installation and stored in a file only your user can read.
+- The apps refuse `http://` outside the device itself, so the token never travels in the clear.
+- The project never reads or copies the CLIs' credentials. It only runs their commands.
 
-Quem tem o token vê percentuais, plano e saldo de créditos, e pode pedir uma nova leitura. Não acessa as suas contas. Para trocá-lo, apague `~/.config/ai-usage-monitor/api.token`, reinicie o serviço e refaça o `pair`.
+Whoever has the token can see percentages, plan and credit balance, and can request a new reading. It gives no access to your accounts. To replace it, delete `~/.config/ai-usage-monitor/api.token`, restart the service and run `pair` again.
 
-## Limites conhecidos
+## Known limits
 
-- As CLIs podem mudar o formato da resposta. Se ela vier incompleta ou diferente, o app mantém o último dado, marca como antigo e diz qual provedor falhou, em vez de inventar um número.
-- Limites semanais de um único modelo do Claude não aparecem, só o de todos os modelos.
-- Para poupar bateria, com a tela apagada o widget atualiza a cada 15 minutos ou mais. Com relógio pareado, a cada 8.
-- Alguns mostradores de relógio ignoram a cor enviada pelo app e usam a do próprio tema.
-- A interface está só em português.
+- The CLIs may change their output. If an answer is incomplete or different, the app keeps the last reading, marks it as old and says which provider failed, instead of making up a number.
+- Claude's weekly limits for a single model are not shown, only the one for all models.
+- To save battery, the widget updates every 15 minutes or more while the screen is off. With a paired watch, every 8.
+- Some watch faces ignore the color sent by the app and use their own theme.
 
-## Desenvolver
+## Develop
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `daemon/` | Serviço em Rust: `adapters/` (uma CLI por arquivo), `collector.rs` (ciclo de coleta), `storage.rs` (SQLite), `api.rs` (HTTP) |
-| `desktop-cinnamon/` | Applet (GJS) e janela (Python, GTK3) |
-| `android-wear/` | `:shared` (modelos e regras), `:app` (celular), `:wear` (relógio) |
-| `design-tokens/` | Cores em `tokens.json`; `generate.py` cria o Kotlin e o CSS |
-| `tests/` | Laboratório, regressão rápida e personas que testam o uso ([como rodar](tests/README.md)) |
+| `daemon/` | Rust service: `adapters/` (one CLI per file), `collector.rs` (collection cycle), `storage.rs` (SQLite), `api.rs` (HTTP) |
+| `desktop-cinnamon/` | Applet (GJS) and window (Python, GTK3) |
+| `android-wear/` | `:shared` (models and rules), `:app` (phone), `:wear` (watch) |
+| `design-tokens/` | Colors in `tokens.json`; `generate.py` creates the Kotlin and the CSS |
+| `tests/` | Lab, quick regression and personas that try the project out ([how to run](tests/README.md), in Portuguese) |
 
 ```bash
 export ANDROID_HOME="$HOME/Android/Sdk"
@@ -124,10 +125,10 @@ node --test desktop-cinnamon/tests/applet.test.js
 cd android-wear && ./gradlew :shared:test
 ```
 
-O que cada CLI devolve e como a cor é decidida está em [docs/formatos-das-clis.md](docs/formatos-das-clis.md). Para incluir outro provedor, crie um arquivo em `daemon/src/adapters/` e registre-o em `LocalProviders`: ele já aparece nas telas com nome próprio e ícone neutro. Ícone, filtros e complicações do relógio são acrescentados em cada cliente.
+What each CLI returns and how the color is decided is in [docs/formatos-das-clis.md](docs/formatos-das-clis.md) (in Portuguese). To add a provider, create a file in `daemon/src/adapters/` and register it in `LocalProviders`: it already shows up on the screens with its own name and a neutral icon. The icon, filters and watch complications are added in each client.
 
-## Licença
+## License
 
 [MIT](LICENSE) © 2026 Fábiam Damaceno.
 
-Projeto independente, sem vínculo com OpenAI, Google, Anthropic ou Samsung. Os nomes pertencem às respectivas empresas.
+Independent project, not affiliated with OpenAI, Google, Anthropic or Samsung. The names belong to their respective companies.
