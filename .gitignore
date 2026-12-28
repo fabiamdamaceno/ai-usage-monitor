@@ -31,3 +31,6 @@ state.json
 .DS_Store
 *.swp
 *~
+
+# Material pessoal ligado ao projeto, só neste computador
+/local/
