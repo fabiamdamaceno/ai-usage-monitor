@@ -13,7 +13,7 @@ pub enum AdapterError {
     #[error("provider binary not found: {0}")]
     BinaryNotFound(String),
     /// Holds what the person should do about it.
-    #[error("authentication expired or refused: {}", .0.message(Lang::En))]
+    #[error("authentication expired or rejected: {}", .0.message(Lang::En))]
     AuthExpired(AuthAction),
     #[error("API key mode has no subscription quota")]
     ApiKeyUnsupported,

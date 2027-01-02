@@ -77,13 +77,14 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
             ProviderKind.CLAUDE, ProviderKind.UNKNOWN -> 78f
         }
         val sampleReset = now + if (targetWindowId == "7d") 579_000L else 8_100L
+        val kindLabel = targetKind.name.lowercase().replaceFirstChar { it.uppercase() }
         return buildData(
             type = type,
             pct = samplePct,
             resetsAt = sampleReset,
             status = PaceStatus.OK,
             stale = false,
-            desc = "${targetKind.name} $targetWindowId ${samplePct.roundToInt()}%",
+            desc = "$kindLabel $targetWindowId ${samplePct.roundToInt()}%",
         )
     }
 
@@ -105,7 +106,8 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
         val resetsAt = win?.resetsAt ?: (now + 3600L)
         val status = win?.paceStatus ?: PaceStatus.UNKNOWN
         val itemStale = win == null || stale || prov?.stale == true
-        val fallbackName = "${prov?.shortName ?: targetKind.name} ${win?.id ?: targetWindowId}"
+        val kindLabel = targetKind.name.lowercase().replaceFirstChar { it.uppercase() }
+        val fallbackName = "${prov?.shortName ?: kindLabel} ${win?.id ?: targetWindowId}"
         val spoken = if (prov != null && win != null) {
             QuotaText.describe(prov, win, now, itemStale, lang)
         } else {

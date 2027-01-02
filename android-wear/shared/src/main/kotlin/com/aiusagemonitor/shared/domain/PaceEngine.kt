@@ -67,13 +67,13 @@ object PaceEngine {
             when {
                 s < 60L -> "há ${s}s"
                 s < 3_600L -> "há ${s / 60L}m"
-                else -> "há ${s / 3_600L}h${(s % 3_600L) / 60L}m"
+                else -> "há ${s / 3_600L}h${((s % 3_600L) / 60L).toString().padStart(2, '0')}m"
             }
         } else {
             when {
                 s < 60L -> "${s}s ago"
                 s < 3_600L -> "${s / 60L}m ago"
-                else -> "${s / 3_600L}h${(s % 3_600L) / 60L}m ago"
+                else -> "${s / 3_600L}h${((s % 3_600L) / 60L).toString().padStart(2, '0')}m ago"
             }
         }
     }
@@ -91,8 +91,8 @@ object PaceEngine {
         val pattern = when {
             lang == AppLanguage.PT && sameDay -> "'às' HH:mm"
             lang == AppLanguage.PT -> "dd/MM HH:mm"
-            sameDay -> "'at' h:mm a"
-            else -> "MMM d, h:mm a"
+            sameDay -> "'at' HH:mm"
+            else -> "MMM d HH:mm"
         }
         return at.format(DateTimeFormatter.ofPattern(pattern, lang.locale))
     }

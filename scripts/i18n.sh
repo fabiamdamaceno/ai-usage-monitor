@@ -69,7 +69,7 @@ aiu_msg() {
     # install.sh
     en:install_help)
       cat <<'EOF'
-Installs the collection service on this machine (PC or Raspberry Pi) and, on Cinnamon, the applet.
+Installs the background service on this machine (PC or Raspberry Pi) and, on Cinnamon, the applet.
 Can be run again at any time to update.
 
   scripts/install.sh                          PC that reads quotas (and can serve the phone)
@@ -115,7 +115,7 @@ EOF
     pt:install_keeping_mirror) printf '==> Mantendo o modo espelho de %s (use --local para sair dele)\n' "$1" ;;
     en:install_invalid_url) printf '%s' "invalid URL: use only the address, such as https://raspberrypi.your-tailnet.ts.net" ;;
     pt:install_invalid_url) printf '%s' "URL inválida: use só o endereço, como https://raspberrypi.sua-rede.ts.net" ;;
-    en:install_missing_upstream_token) printf 'first copy the server token (~/.config/ai-usage-monitor/api.token from there) to %s' "$1" ;;
+    en:install_missing_upstream_token) printf 'first copy the server token (~/.config/ai-usage-monitor/api.token on the server) to %s' "$1" ;;
     pt:install_missing_upstream_token) printf 'copie antes o token do servidor (arquivo ~/.config/ai-usage-monitor/api.token de lá) para %s' "$1" ;;
     en:install_building) printf '%s\n' "==> Building service" ;;
     pt:install_building) printf '%s\n' "==> Compilando o serviço" ;;
@@ -150,7 +150,7 @@ EOF
     en:install_hint_window) printf '%s\n' "To open in a window: ~/.local/bin/ai-usage-window" ;;
     pt:install_hint_window) printf '%s\n' "Para abrir em uma janela: ~/.local/bin/ai-usage-window" ;;
     en:install_hint_linger)
-      printf '%s\n' "One step left: so the service runs even when nobody is logged in, run"
+      printf '%s\n' "One step left: to keep the service running when nobody is signed in, run"
       printf '  sudo loginctl enable-linger %s\n' "$1"
       ;;
     pt:install_hint_linger)

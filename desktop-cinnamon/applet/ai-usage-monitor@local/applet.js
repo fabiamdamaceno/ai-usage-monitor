@@ -37,7 +37,7 @@ const STRINGS = {
       unconfigured: "No data"
     },
     legend: "% = left · marker = time left",
-    menuSync: "Refresh now (Sync)",
+    menuSync: "Sync now",
     menuOpenWindow: "Open in separate window",
     syncFailed: "⊘ Sync failed · is the service running?",
     syncing: "Syncing…",
@@ -51,6 +51,7 @@ const STRINGS = {
     noDataDoctor: "Service has not sent data yet. Run: ~/.local/bin/ai-usage-daemon doctor",
     noNewData: "No new data",
     loginNeeded: "Sign in needed",
+    panelLogin: "⊘ sign in",
     noData: "No data",
     serviceStoppedHint: "The service stopped updating. In a terminal: ~/.local/bin/ai-usage-daemon doctor",
     resetsIn: (cd) => `Resets in ${cd}`,
@@ -74,14 +75,14 @@ const STRINGS = {
     recentPace: (rate) => `Recent pace: ~${rate}%/h [EST]`,
     samplesInCycle: (n) => `Samples in cycle: ${n} (projection after ≥2 readings)`,
     runsOutIn: (cd) => ` · Runs out in ~${cd}`,
-    sustainable7d: (val) => `7d sustainable: ~${val}%/day`,
-    sustainable7dNone: "7d sustainable: —",
+    sustainable7d: (val) => `Sustainable (7d): ~${val}%/day`,
+    sustainable7dNone: "Sustainable (7d): —",
     credits: (val) => ` · Credits: ${val}`,
     sysDensity: "Panel density",
     sysProviders: "Providers in panel",
     sysAll: "All",
     sysLanguage: "Language",
-    sysService: "Collection service",
+    sysService: "Background service",
     sysConnected: (list) => `Connected: ${list}`,
     sysNone: "none",
     sysRunning: "Running",
@@ -110,6 +111,7 @@ const STRINGS = {
     noDataDoctor: "O serviço ainda não enviou dados. Veja: ~/.local/bin/ai-usage-daemon doctor",
     noNewData: "Sem dados novos",
     loginNeeded: "Falta login",
+    panelLogin: "⊘ login",
     noData: "Sem dados",
     serviceStoppedHint: "O serviço parou de atualizar. No terminal: ~/.local/bin/ai-usage-daemon doctor",
     resetsIn: (cd) => `Renova em ${cd}`,
@@ -247,13 +249,15 @@ function fmtAge(secs, lang = "en") {
     const m = Math.floor(s / 60);
     if (m < 60) return `há ${m}m`;
     const h = Math.floor(m / 60);
-    return `há ${h}h${m % 60}m`;
+    const rem = String(m % 60).padStart(2, "0");
+    return `há ${h}h${rem}m`;
   }
   if (s < 60) return `${s}s ago`;
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
-  return `${h}h${m % 60}m ago`;
+  const rem = String(m % 60).padStart(2, "0");
+  return `${h}h${rem}m ago`;
 }
 
 function fmtDecimal(val, lang = "en") {
@@ -270,8 +274,12 @@ function fmtResetClock(epoch, lang = "en") {
   if (!epoch) return "—";
   const dt = GLib.DateTime.new_from_unix_local(epoch);
   if (!dt) return "—";
-  if (lang === "pt") return dt.format("%H:%M");
-  return dt.format("%I:%M %p").replace(/^0/, "");
+  const h = dt.get_hour();
+  const m = String(dt.get_minute()).padStart(2, "0");
+  if (lang === "pt") return `${String(h).padStart(2, "0")}:${m}`;
+  const h12 = h % 12 || 12;
+  const ampm = h >= 12 ? "PM" : "AM";
+  return `${h12}:${m} ${ampm}`;
 }
 
 function statusKey(status, stale) {
@@ -855,7 +863,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
     if (v.stale) {
       this.panelBox.add_child(new St.Label({
-        text: v.state === "auth_expired" ? "⊘ login" : "⊘",
+        text: v.state === "auth_expired" ? t.panelLogin : "⊘",
         style_class: "aiu-panel-text-stale",
         y_align: Clutter.ActorAlign.CENTER
       }));

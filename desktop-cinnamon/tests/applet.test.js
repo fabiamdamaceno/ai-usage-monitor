@@ -186,7 +186,7 @@ test("a failed provider shows its age before turning old, and when all of them f
   assert.ok(!body(payload([], { providers: [provider(60)] }), "en").some((t) => t.includes("read")));
   const allFailed = payload([], { providers: [provider(18000)] });
   allFailed.snapshot.syncState = "offline";
-  assert.ok(body(allFailed, "en").includes("⊘ read 5h0m ago"));
+  assert.ok(body(allFailed, "en").includes("⊘ read 5h00m ago"));
 });
 
 test("a missing login is told in plain words", () => {

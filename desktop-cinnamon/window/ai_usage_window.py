@@ -327,13 +327,13 @@ def fmt_age(secs: int, lang: str = "en") -> str:
         m = s // 60
         if m < 60:
             return f"há {m}m"
-        return f"há {m // 60}h{m % 60}m"
+        return f"há {m // 60}h{m % 60:02d}m"
     if s < 60:
         return f"{s}s ago"
     m = s // 60
     if m < 60:
         return f"{m}m ago"
-    return f"{m // 60}h{m % 60}m ago"
+    return f"{m // 60}h{m % 60:02d}m ago"
 
 
 def state_file_path() -> Path:

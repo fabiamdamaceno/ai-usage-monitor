@@ -94,7 +94,7 @@ class DaemonApiClient(
                 in 200..299 -> ApiResult.Ok(parse(conn.inputStream.bufferedReader().use { it.readText() }))
                 401, 403 -> ApiResult.AuthError(
                     code = code,
-                    message = "Access token rejected. Run `ai-usage-daemon pair` on your PC and scan the QR code again",
+                    message = "Access token rejected. Run \"ai-usage-daemon pair\" on your PC and scan the QR code again",
                     kind = ApiErrorKind.AuthRejected,
                 )
                 else -> ApiResult.NetworkError(
@@ -105,7 +105,7 @@ class DaemonApiClient(
         } catch (e: UnknownHostException) {
             ApiResult.NetworkError("Address not found. Is Tailscale connected?", ApiErrorKind.HostNotFound)
         } catch (e: SocketTimeoutException) {
-            ApiResult.NetworkError("Server did not respond. Is it turned on?", ApiErrorKind.Timeout)
+            ApiResult.NetworkError("Server did not respond. Is it on?", ApiErrorKind.Timeout)
         } catch (e: IOException) {
             ApiResult.NetworkError(
                 "Could not reach the server. Check your internet, Tailscale, and that your PC is on",

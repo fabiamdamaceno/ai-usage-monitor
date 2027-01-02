@@ -113,7 +113,7 @@ scripts/install.sh --mirror https://raspberrypi.sua-rede.ts.net
 git pull && scripts/install.sh
 ```
 
-Token, histórico e modo espelho são mantidos. Se a pasta `android-wear/` mudou, repita também `scripts/install_android.sh` no celular e no relógio. A pasta clonada precisa continuar no lugar: o applet é lido dela.
+Token, histórico, idioma e modo espelho são mantidos. Se a pasta `android-wear/` mudou, repita também `scripts/install_android.sh` no celular e no relógio. A pasta clonada precisa continuar no lugar: o applet é lido dela.
 
 ## Ajustes
 

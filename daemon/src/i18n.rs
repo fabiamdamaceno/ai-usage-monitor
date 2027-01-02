@@ -391,7 +391,7 @@ pub fn pair_footer(lang: Lang, url: &str) -> [String; 3] {
     match lang {
         Lang::En => [
             format!("Server: {url}"),
-            "Point your phone camera (with the app installed) and tap \"Save & test\".".into(),
+            "Point your phone camera at the QR code (with the app installed) and tap \"Save & test\".".into(),
             "This QR code contains your access token: do not photograph or share this screen."
                 .into(),
         ],

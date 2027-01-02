@@ -37,9 +37,18 @@ pub async fn doctor(cfg: &Config, lang: Lang) -> bool {
                 let mark = if n > 0 { i18n::tag_ok(lang) } else { i18n::tag_error(lang) };
                 println!("{mark} {}", i18n::doctor_server_ok(lang, client.base_url(), n));
                 if let Some(reason) = p.snapshot.error_message {
-                    println!("        {reason}");
+                    let indent = " ".repeat(mark.len() + 1);
+                    println!("{indent}{reason}");
                 }
                 n > 0
+            }
+            Err(AdapterError::AuthExpired(action)) => {
+                println!(
+                    "{} {}",
+                    i18n::tag_error(lang),
+                    i18n::doctor_server_err(lang, client.base_url(), &action.message(lang))
+                );
+                false
             }
             Err(e) => {
                 println!(

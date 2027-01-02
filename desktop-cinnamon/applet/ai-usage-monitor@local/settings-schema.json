@@ -19,8 +19,8 @@
     "description": "Panel indicator density",
     "options": {
       "M3 Dual — 5h and 7d side by side (Default)": "M3-Dual",
-      "M2 Standard — Binding quota + micro-bar": "M2-Standard",
-      "M1 Compact — Binding percentage only": "M1-Compact"
+      "M2 Standard — Limiting quota + micro-bar": "M2-Standard",
+      "M1 Compact — Limiting percentage only": "M1-Compact"
     }
   },
   "panel-providers": {

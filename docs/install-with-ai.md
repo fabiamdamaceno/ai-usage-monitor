@@ -33,7 +33,7 @@ uname -sm; systemctl --user is-system-running; command -v cargo cc curl codex ag
 
 ## 3. Install the service
 
-Install the service **on the machine that will read the quotas**. For a Raspberry Pi, also read [raspberry-pi.md](raspberry-pi.md), let the user know this path has not been tested on a real Pi yet, and **on the Pi**, clone the project and run the commands. If the user already has `ssh` access and agrees, connect with `ssh pi` and run commands inside that session. Avoid `ssh pi "command"`, which may not see CLIs installed via `nvm`.
+Install the service **on the machine that will read the quotas**. For a Raspberry Pi, also read [raspberry-pi.md](raspberry-pi.md) (in Portuguese), let the user know this path has not been tested on a real Pi yet, and **on the Pi**, clone the project and run the commands. If the user already has `ssh` access and agrees, connect with `ssh pi` and run commands inside that session. Avoid `ssh pi "command"`, which may not see CLIs installed via `nvm`.
 
 ```bash
 scripts/install.sh            # PC
@@ -51,7 +51,7 @@ The first build takes one to several minutes, longer on a Pi. Use a generous tim
 | `[login]` | The user needs to sign in to that CLI. The screen updates within 2 minutes, or right away with Sync |
 | `Service stopped` | `systemctl --user restart ai-usage-daemon` and, if it stops again, `journalctl --user -u ai-usage-daemon -n 30` |
 | `[error]` with `timeout` | Machine busy or offline. Try again |
-| `[error]` with `protocol` | The CLI output format may have changed. Compare with [formatos-das-clis.md](formatos-das-clis.md), which lists each CLI's command. Only open an issue if the user approves after reviewing the text: the output may include account data |
+| `[error]` with `protocol` | The CLI output format may have changed. Compare with [formatos-das-clis.md](formatos-das-clis.md) (in Portuguese), which lists each CLI's command. Only open an issue if the user approves after reviewing the text: the output may include account data |
 
 If the installer suggests `loginctl enable-linger`, ask permission and run it. Without it, a Pi only collects while someone is logged in.
 
@@ -62,15 +62,15 @@ If the installer suggests `loginctl enable-linger`, ask permission and run it. W
 1. On both the server and the phone, sign in to the **same** Tailscale account (https://tailscale.com/download).
 2. **The user** runs `scripts/setup_tailscale.sh` in their own terminal on the server: it prompts for `sudo` and, on first run, browser login. If something else is already published on port 443, it stops and suggests another port.
 3. On a machine with JDK 17 to 21 and the Android SDK (see below), with the phone plugged in over USB: `scripts/install_android.sh phone`. First, on the phone, enable USB debugging: Settings → About phone → Software information → tap Build number 7 times; then in Developer options, turn on USB debugging and accept the prompt when connecting. The first build takes a few minutes.
-4. **The user** runs `~/.local/bin/ai-usage-daemon pair` on the server, points their phone camera at the QR code, opens the app and taps **Save & test**. The right address is discovered automatically, even on an alternate port. If the camera does not open the app, they enter the address shown below the QR code in Settings along with the token from `~/.config/ai-usage-monitor/api.token`, opening that file in their own editor or terminal outside the AI chat.
+4. **The user** runs `~/.local/bin/ai-usage-daemon pair` on the server, points their phone camera at the QR code, opens the app and taps **Save & test**. The right address is discovered automatically, even on an alternate port. If the camera does not open the app, they open Settings and enter the address shown below the QR code along with the token from `~/.config/ai-usage-monitor/api.token`, opening that file in their own editor or terminal outside the AI chat.
 
-**Android SDK:** the easiest way is to install [Android Studio](https://developer.android.com/studio) and open it once. Terminal-only: download the [command line tools](https://developer.android.com/studio#command-line-tools-only) and run `sdkmanager "platform-tools" "platforms;android-36"`. Licences are for the user to read and accept via `sdkmanager --licenses`. If the SDK is not at `~/Android/Sdk`, set `ANDROID_HOME`. Android Studio does not put Java on the terminal PATH: if `java -version` fails, install JDK 21 (`sudo apt install openjdk-21-jdk`) or point `JAVA_HOME` to the `jbr` folder inside Android Studio.
+**Android SDK:** the easiest way is to install [Android Studio](https://developer.android.com/studio) and open it once. Terminal-only: download the [command line tools](https://developer.android.com/studio#command-line-tools-only) and run `sdkmanager "platform-tools" "platforms;android-36"`. Licenses are for the user to read and accept via `sdkmanager --licenses`. If the SDK is not at `~/Android/Sdk`, set `ANDROID_HOME`. Android Studio does not put Java on the terminal PATH: if `java -version` fails, install JDK 21 (`sudo apt install openjdk-21-jdk`) or point `JAVA_HOME` to the `jbr` folder inside Android Studio.
 
 The app is signed with the debug key of the machine that builds it. It is meant for personal use; do not distribute that APK.
 
 **Expected result:** "Connected · N providers" followed by Android's notification permission prompt. After that, the USB cable is no longer needed.
 
-For the widget: touch and hold the home screen → Widgets → AI Usage Monitor. If it stops updating, follow "Widget stuck? Allow background battery" in Settings.
+For the widget: touch and hold the home screen → Widgets → AI Usage Monitor. If it stops updating, follow "Widget stuck? Allow background use" in Settings.
 
 ## 5. Watch
 

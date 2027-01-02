@@ -29,8 +29,8 @@ class PaceEngineTest {
     fun readingTimeCarriesTheDateWhenItIsNotFromToday() {
         val utc = ZoneId.of("UTC")
         val readAt = 1_797_700_000L // 2026-12-19 17:06 UTC
-        assertEquals("at 5:06 PM", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc, AppLanguage.EN))
-        assertEquals("Dec 19, 5:06 PM", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc, AppLanguage.EN))
+        assertEquals("at 17:06", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc, AppLanguage.EN))
+        assertEquals("Dec 19 17:06", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc, AppLanguage.EN))
         assertEquals("às 17:06", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc, AppLanguage.PT))
         assertEquals("19/12 17:06", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc, AppLanguage.PT))
     }

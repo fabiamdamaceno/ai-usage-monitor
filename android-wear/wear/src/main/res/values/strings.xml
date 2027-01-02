@@ -9,8 +9,8 @@
     <string name="tile_label">AI Quotas</string>
     <string name="tile_description">Codex, Gemini and Claude: how much is left, when it resets, and your pace.</string>
 
-    <string name="wear_sync_idle">Refresh</string>
-    <string name="wear_sync_running">Refreshing…</string>
+    <string name="wear_sync_idle">Sync</string>
+    <string name="wear_sync_running">Syncing…</string>
     <string name="wear_sync_failed">Failed · retry</string>
     <string name="wear_empty_title">No data yet</string>
     <string name="wear_empty_body">Open AI Usage Monitor on your phone</string>

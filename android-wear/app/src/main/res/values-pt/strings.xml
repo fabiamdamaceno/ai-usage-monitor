@@ -125,7 +125,7 @@
     <string name="err_url_empty">Informe o endereço do servidor</string>
     <string name="err_url_invalid">Endereço inválido</string>
     <string name="err_url_https">Use um endereço https://, para a senha não trafegar aberta na rede</string>
-    <string name="err_auth_rejected">Senha de acesso recusada. Rode `ai-usage-daemon pair` no computador e leia o QR code de novo</string>
+    <string name="err_auth_rejected">Senha de acesso recusada. Rode \"ai-usage-daemon pair\" no computador e leia o QR code de novo</string>
     <string name="err_http_status">O servidor respondeu com erro %1$d</string>
     <string name="err_host_not_found">Endereço não encontrado. O Tailscale está ligado?</string>
     <string name="err_timeout">O servidor não respondeu. Ele está ligado?</string>
