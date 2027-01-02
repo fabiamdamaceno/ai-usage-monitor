@@ -1,24 +1,29 @@
 #!/usr/bin/env bash
-# Compila e instala o app no celular (USB) ou no relógio (Wi-Fi).
+# Builds and installs the app on your phone (USB) or watch (Wi-Fi).
 #
 #   scripts/install_android.sh phone [SERIAL]
-#   scripts/install_android.sh watch IP:PORTA
+#   scripts/install_android.sh watch IP:PORT
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/i18n.sh
+source "$ROOT/scripts/i18n.sh"
+
+UI_LANG="$(aiu_detect_lang)"
+msg() { aiu_msg "$UI_LANG" "$@"; }
+die() { printf '%s: %s\n' "$(msg err_prefix)" "$*" >&2; exit 1; }
+
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
 ADB="$SDK/platform-tools/adb"
 PACKAGE=com.aiusagemonitor.app
 TARGET="${1:-}"
 SERIAL="${2:-}"
 
-die() { echo "erro: $*" >&2; exit 1; }
-
-[[ "$TARGET" == phone || "$TARGET" == watch ]] || { sed -n '2,5p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; }
-[[ -x "$ADB" ]] || die "adb não encontrado em $ADB. Instale o Android SDK ou defina ANDROID_HOME"
+[[ "$TARGET" == phone || "$TARGET" == watch ]] || { msg android_usage; exit 1; }
+[[ -x "$ADB" ]] || die "$(msg android_no_adb "$ADB")"
 
 if [[ "$TARGET" == watch ]]; then
-  [[ -n "$SERIAL" ]] || die "informe IP:PORTA mostrados em Depuração sem fio no relógio"
+  [[ -n "$SERIAL" ]] || die "$(msg android_watch_needs_addr)"
   "$ADB" connect "$SERIAL"
   MODULE=wear
 else
@@ -26,21 +31,19 @@ else
 fi
 DEVICE=("$ADB")
 if [[ -n "$SERIAL" ]]; then DEVICE+=(-s "$SERIAL"); fi
-"${DEVICE[@]}" get-state >/dev/null 2>&1 || die "nenhum aparelho autorizado (ou há mais de um: informe o SERIAL). Veja: $ADB devices"
+"${DEVICE[@]}" get-state >/dev/null 2>&1 || die "$(msg android_no_device "$ADB")"
 
-echo "==> Compilando"
+msg android_building
 ANDROID_HOME="$SDK" "$ROOT/android-wear/gradlew" -p "$ROOT/android-wear" ":$MODULE:assembleRelease"
 
-echo "==> Instalando"
+msg android_installing
 "${DEVICE[@]}" install -r "$ROOT/android-wear/$MODULE/build/outputs/apk/release/$MODULE-release.apk"
-# Compila para código nativo já na instalação: o app abre mais rápido
+# Compile to native code right away so the app starts faster
 "${DEVICE[@]}" shell cmd package compile -m speed -f "$PACKAGE" >/dev/null
 
+echo
 if [[ "$TARGET" == phone ]]; then
-  echo
-  echo "Pronto. Para conectar o app ao servidor, rode no servidor e aponte a câmera do celular:"
-  echo "  ~/.local/bin/ai-usage-daemon pair"
+  msg android_done_phone
 else
-  echo
-  echo "Pronto. O relógio recebe os dados do app do celular; abra o app no celular uma vez."
+  msg android_done_watch
 fi
