@@ -49,7 +49,7 @@ outro_ambiente() {
   local out
   out="$(LAB_SEM=cinnamon $LAB --nova checar-gnome 'scripts/install.sh' 2>&1)"
   check João "sem Cinnamon, instala e explica" "not Cinnamon" "$out"
-  check João "sem Cinnamon, o serviço funciona" "[ok]     Service running" "$out"
+  check João "sem Cinnamon, o serviço funciona" "[ok]      Service running" "$out"
   check João "sem Cinnamon, a janela é instalada e oferecida" "/.local/bin/ai-usage-window" "$out"
   out="$($LAB checar-gnome '[ -x ~/.local/bin/ai-usage-window ] && echo tem-janela' 2>&1)"
   check João "o comando oferecido existe" "tem-janela" "$out"
@@ -78,7 +78,7 @@ porta_ocupada() {
     scripts/install.sh; echo "saída $?"; ~/.local/bin/ai-usage-daemon doctor; scripts/setup_tailscale.sh; ~/.local/bin/ai-usage-daemon pair' 2>&1)"
   check IA "porta ocupada não vira instalação pronta" "saída 1" "$out"
   check IA "a mensagem diz que é outro programa" "error: port 8787 is in use by another program" "$out"
-  check IA "o doctor não confunde outro programa com o serviço" "![ok]     Service running" "$out"
+  check IA "o doctor não confunde outro programa com o serviço" "![ok]      Service running" "$out"
   check IA "o QR code não é gerado para outro programa" "!Server:" "$out"
 }
 
@@ -98,7 +98,7 @@ falhas() {
 cli_mudou() {
   local out
   out="$($LAB --nova checar-cli 'mkdir -p ~/.nvm/v22/bin; mv ~/.local/bin/codex ~/.nvm/v22/bin/; PATH=~/.nvm/v22/bin:$PATH scripts/install.sh >/dev/null 2>&1; scripts/install.sh' 2>&1)"
-  check Maria "atualizar em um terminal sem o nvm não perde a CLI" "[ok]     Codex" "$out"
+  check Maria "atualizar em um terminal sem o nvm não perde a CLI" "[ok]      Codex" "$out"
   out="$($LAB checar-cli "mv ~/.nvm/v22 ~/.nvm/v24; rm -rf /run/user/1000/ai-usage-monitor; systemctl --user restart x; sleep 2; $snapshot; ai-usage-daemon doctor" 2>&1)"
   check Maria "CLI que mudou de pasta não some calada depois de reiniciar" "fresh 2 Codex: CLI not found" "$out"
   check Maria "o doctor diz que ela mudou de pasta" "no longer at" "$out"
@@ -122,7 +122,7 @@ espelho() {
   check IA "endereço malicioso não executa nada" "!EXECUTOU" "$out"
   check Maria "atualizar mantém o modo espelho" "Keeping mirror mode" "$out"
   check IA "servidor inalcançável não termina em Pronto" "Installed, but no data yet" "$out"
-  check IA "--local volta a ler no PC" "[ok]     Codex" "$out"
+  check IA "--local volta a ler no PC" "[ok]      Codex" "$out"
 }
 
 idiomas() {

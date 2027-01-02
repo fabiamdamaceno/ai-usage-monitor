@@ -95,7 +95,7 @@ scp pi@raspberrypi:.config/ai-usage-monitor/api.token ~/.config/ai-usage-monitor
 scripts/install.sh --mirror https://raspberrypi.your-tailnet.ts.net
 ```
 
-**Expected result:** `[ok]     Server https://…: N providers`. On future updates, `scripts/install.sh` keeps mirror mode. To switch back to reading quotas locally on the PC: `scripts/install.sh --local`.
+**Expected result:** `[ok]      Server https://…: N providers`. On future updates, `scripts/install.sh` keeps mirror mode. To switch back to reading quotas locally on the PC: `scripts/install.sh --local`.
 
 ## Common problems
 
