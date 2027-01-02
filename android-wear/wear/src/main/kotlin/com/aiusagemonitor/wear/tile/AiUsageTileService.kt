@@ -22,12 +22,16 @@ import androidx.wear.protolayout.TimelineBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.theme.ThemeTokens
 import com.aiusagemonitor.shared.theme.statusColorArgb
+import com.aiusagemonitor.wear.R
+import com.aiusagemonitor.wear.data.WearLocale
+import com.aiusagemonitor.wear.data.WearPrefs
 import com.aiusagemonitor.wear.data.WearSnapshotStore
 import com.aiusagemonitor.wear.ui.WearMainActivity
 import com.aiusagemonitor.wear.ui.iconRes
@@ -58,6 +62,8 @@ class AiUsageTileService : TileService() {
 
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
         val snap = WearSnapshotStore(applicationContext).loadCached()?.snapshot
+        val lang = WearPrefs(applicationContext).language
+        val res = WearLocale.localizedContext(applicationContext, lang)
         val now = System.currentTimeMillis() / 1000L
         val stale = snap == null ||
             PaceEngine.isStale(PaceEngine.effectiveSyncState(snap.syncState, snap.fetchedAt, now))
@@ -66,12 +72,12 @@ class AiUsageTileService : TileService() {
 
         val content = Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         if (providers.isEmpty()) {
-            content.addContent(text("Sem dados ainda", scale.font(34f), Color.WHITE, bold = true))
-            content.addContent(text("Toque para abrir", scale.font(26f), ThemeTokens.Dark.colorStatusStale.toInt()))
+            content.addContent(text(res.getString(R.string.wear_empty_title), scale.font(34f), Color.WHITE, bold = true))
+            content.addContent(text(res.getString(R.string.wear_tile_tap_open), scale.font(26f), ThemeTokens.Dark.colorStatusStale.toInt()))
         }
         providers.forEachIndexed { i, prov ->
             if (i > 0) content.addContent(Spacer.Builder().setHeight(scale.size(18f)).build())
-            content.addContent(band(prov, now, stale || prov.stale, scale))
+            content.addContent(band(prov, now, stale || prov.stale, lang, scale))
         }
 
         val root = Box.Builder()
@@ -112,7 +118,13 @@ class AiUsageTileService : TileService() {
         return Futures.immediateFuture(resources.build())
     }
 
-    private fun band(prov: ProviderQuotaSnapshot, now: Long, stale: Boolean, scale: Scale): LayoutElement {
+    private fun band(
+        prov: ProviderQuotaSnapshot,
+        now: Long,
+        stale: Boolean,
+        lang: AppLanguage,
+        scale: Scale,
+    ): LayoutElement {
         val main = prov.headlineWindow ?: return Spacer.Builder().build()
         val other = prov.secondaryWindow
         val mainColor = statusColorArgb(main.paceStatus, stale)
@@ -152,7 +164,7 @@ class AiUsageTileService : TileService() {
 
         val needleAt = if (stale) null else PaceEngine.liveTimeRemainingPercent(main, now)
         val spoken = ModifiersBuilders.Semantics.Builder()
-            .setContentDescription(QuotaText.describe(prov, main, now, stale))
+            .setContentDescription(QuotaText.describe(prov, main, now, stale, lang))
             .build()
         return Column.Builder()
             .setModifiers(ModifiersBuilders.Modifiers.Builder().setSemantics(spoken).build())

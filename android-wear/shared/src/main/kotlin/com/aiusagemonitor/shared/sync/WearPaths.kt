@@ -10,4 +10,5 @@ object WearPaths {
     const val KEY_PUSHED_AT = "pushed_at"
     const val KEY_DAEMON_URL = "daemon_url"
     const val KEY_BEARER_TOKEN = "bearer_token"
+    const val KEY_LANGUAGE = "language"
 }

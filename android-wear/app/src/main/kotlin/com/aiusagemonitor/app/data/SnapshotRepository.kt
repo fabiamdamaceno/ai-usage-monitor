@@ -1,6 +1,7 @@
 package com.aiusagemonitor.app.data
 
 import android.content.Context
+import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.notifications.QuotaNotifier
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.CreditsInfo
@@ -23,6 +24,8 @@ class SnapshotRepository(
     val prefs = AppPrefs(context)
     private val cacheFile: File get() = File(context.filesDir, "latest_state.json")
 
+    private fun resContext(): Context = AppLocale.localizedContext(context, prefs.language)
+
     fun loadCached(): ClientStatePayload? {
         if (prefs.useSimulatedPreview && prefs.daemonUrl.isBlank()) {
             return buildDemoPayload()
@@ -43,6 +46,7 @@ class SnapshotRepository(
         val url = prefs.daemonUrl
         val token = prefs.bearerToken
         val now = System.currentTimeMillis() / 1000L
+        val resCtx = resContext()
 
         if (url.isBlank()) {
             return if (prefs.useSimulatedPreview) {
@@ -52,7 +56,7 @@ class SnapshotRepository(
                     snapshot = QuotaSnapshot(
                         fetchedAt = now,
                         syncState = SyncState.UNCONFIGURED,
-                        errorMessage = "Rode \"ai-usage-daemon pair\" no computador ou Raspberry Pi e aponte a câmera para o QR code, ou preencha em Ajustes.",
+                        errorMessage = resCtx.getString(R.string.home_connect_hint),
                     )
                 )
             }
@@ -70,8 +74,18 @@ class SnapshotRepository(
                 QuotaNotifier.evaluateAndNotify(context, previous, res.data)
                 res.data
             }
-            is ApiResult.AuthError -> keepLast(previous, SyncState.AUTH_EXPIRED, res.message, now)
-            is ApiResult.NetworkError -> keepLast(previous, SyncState.OFFLINE, res.message, now)
+            is ApiResult.AuthError -> keepLast(
+                previous,
+                SyncState.AUTH_EXPIRED,
+                AppLocale.apiErrorMessage(resCtx, res.kind),
+                now,
+            )
+            is ApiResult.NetworkError -> keepLast(
+                previous,
+                SyncState.OFFLINE,
+                AppLocale.apiErrorMessage(resCtx, res.kind),
+                now,
+            )
         }
     }
 
@@ -85,16 +99,27 @@ class SnapshotRepository(
     }
 
     suspend fun testConnection(url: String, token: String): String {
+        val resCtx = resContext()
         return when (val h = api.checkHealth(url)) {
             is ApiResult.Ok -> {
                 when (val s = api.fetchSnapshot(url, token)) {
-                    is ApiResult.Ok -> "Conectado · ${s.data.snapshot.providers.size} provedores"
-                    is ApiResult.AuthError -> s.message
-                    is ApiResult.NetworkError -> "Servidor encontrado, mas a leitura falhou: ${s.message}"
+                    is ApiResult.Ok -> {
+                        val count = s.data.snapshot.providers.size
+                        if (count == 1) {
+                            resCtx.getString(R.string.conn_connected_one)
+                        } else {
+                            resCtx.getString(R.string.conn_connected_many, count)
+                        }
+                    }
+                    is ApiResult.AuthError -> AppLocale.apiErrorMessage(resCtx, s.kind)
+                    is ApiResult.NetworkError -> resCtx.getString(
+                        R.string.conn_read_failed,
+                        AppLocale.apiErrorMessage(resCtx, s.kind),
+                    )
                 }
             }
-            is ApiResult.AuthError -> h.message
-            is ApiResult.NetworkError -> h.message
+            is ApiResult.AuthError -> AppLocale.apiErrorMessage(resCtx, h.kind)
+            is ApiResult.NetworkError -> AppLocale.apiErrorMessage(resCtx, h.kind)
         }
     }
 

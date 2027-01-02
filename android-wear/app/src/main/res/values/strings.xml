@@ -1,5 +1,134 @@
 <resources>
     <string name="app_name">AI Usage Monitor</string>
     <string name="widget_name">AI Usage (Codex, Gemini &amp; Claude)</string>
-    <string name="widget_description">Franquias de IA (5h e 7d) com barras de alto contraste e ritmo relativo ao reset.</string>
+    <string name="widget_description">AI quotas (5h and 7d) with high-contrast bars and pace relative to reset.</string>
+
+    <!-- Bottom navigation -->
+    <string name="tab_home">Home</string>
+    <string name="tab_trend">Trend</string>
+    <string name="tab_devices">Devices</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="action_sync">Sync</string>
+    <string name="provider_all">All</string>
+    <string name="language_en">English</string>
+    <string name="language_pt">Português</string>
+
+    <!-- Home -->
+    <string name="home_demo_banner">Demo mode (simulated data) — set up your server in Settings</string>
+    <string name="home_auth_rejected_title">Access rejected</string>
+    <string name="home_connect_title">Connect to your server</string>
+    <string name="home_connect_hint">Run \"ai-usage-daemon pair\" on your PC or Raspberry Pi and scan the QR code, or enter details in Settings.</string>
+    <string name="home_open_settings">Open Settings</string>
+    <string name="home_try_demo">Try demo</string>
+    <string name="home_stale_auth">⊘ Access rejected. Last reading %1$s</string>
+    <string name="home_stale_generic">⊘ No new data. Last reading %1$s</string>
+    <string name="home_spent_banner">■ %1$s (%2$s) exhausted · resets in %3$s</string>
+    <string name="home_footer_stale">⊘ No new data · %1$s</string>
+    <string name="home_footer_fresh">Updated %1$s · marker = time left</string>
+
+    <!-- Trend -->
+    <string name="trend_title">Trend</string>
+    <string name="trend_waiting">Waiting for server readings to draw the chart.</string>
+    <string name="trend_chart_title">%1$s · Left (%2$s)</string>
+    <string name="trend_vs_ideal">%1$s%2$d%% vs ideal</string>
+    <string name="trend_chart_no_data">No data for this window</string>
+    <string name="trend_ideal_pace">Ideal pace</string>
+    <string name="trend_legend">— Observed   --- Ideal pace   ··· Projection [EST]</string>
+    <string name="trend_recent_pace">Recent pace: ~%1$s%%/h [EST]</string>
+    <string name="trend_samples_cycle">Samples in cycle: %1$d (projection after ≥2 readings)</string>
+    <string name="trend_eta_suffix"> · Runs out in ~%1$s</string>
+    <string name="trend_sustainable">7d sustainable: ~%1$s%%/day</string>
+    <string name="trend_sustainable_none">7d sustainable: —</string>
+    <string name="trend_credits_suffix"> · Credits: %1$s</string>
+
+    <!-- Devices -->
+    <string name="devices_title">Devices</string>
+    <string name="devices_widget_title">Home screen widget</string>
+    <string name="devices_widget_body">Touch and hold the home screen → Widgets → AI Usage Monitor. Resize as you like; 4×2 fits all three providers with their bars.</string>
+    <string name="devices_widget_show">Show in widget</string>
+    <string name="devices_providers_title">Providers</string>
+    <string name="devices_provider_codex">ChatGPT &amp; Codex</string>
+    <string name="devices_provider_gemini">Gemini (Antigravity)</string>
+    <string name="devices_provider_claude">Claude</string>
+    <string name="devices_status_disconnected">Not connected on server</string>
+    <string name="devices_status_stale">No recent reading</string>
+    <string name="devices_status_connected">Connected</string>
+    <string name="devices_watch_title">Watch (Wear OS)</string>
+    <string name="devices_watch_body">With the watch app installed, data syncs automatically through this phone. On your watch face, tap Customize → Complications to add each quota; in tiles, add AI Quotas.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_server_title">Server connection</string>
+    <string name="settings_server_hint">On your PC or Raspberry Pi, run \"ai-usage-daemon pair\" and point your camera at the QR code. The fields below fill in automatically.</string>
+    <string name="settings_server_url_label">Server address</string>
+    <string name="settings_server_url_placeholder">https://server.your-tailnet.ts.net</string>
+    <string name="settings_token_label">Access token</string>
+    <string name="settings_save_test">Save &amp; test</string>
+    <string name="settings_setup_link_hint">Check the server address and tap \"Save &amp; test\".</string>
+    <string name="settings_testing">Testing connection…</string>
+    <string name="settings_autosync_label">Refresh widget &amp; watch every</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_language_label">Language</string>
+    <string name="settings_demo_title">Demo mode</string>
+    <string name="settings_demo_subtitle">Show simulated data when no server is configured</string>
+    <string name="settings_notif_title">Notifications</string>
+    <string name="settings_notif_hint">At most one of each kind per cycle. Also mirrored to your watch.</string>
+    <string name="settings_notif_allow">Allow notifications</string>
+    <string name="settings_notif_granted">Permission granted · alerts also appear on your watch</string>
+    <string name="settings_notif_denied">Permission denied in system settings</string>
+    <string name="settings_notif_reset_title">Quota reset (5h &amp; 7d)</string>
+    <string name="settings_notif_reset_subtitle">Notify as soon as a quota resets</string>
+    <string name="settings_notif_crit_title" formatted="false">Critical (≤15%) &amp; Exhausted (0%)</string>
+    <string name="settings_notif_crit_subtitle">Notify once per cycle before or when it runs out</string>
+    <string name="settings_notif_fast_title">Fast burn (optional)</string>
+    <string name="settings_notif_fast_subtitle" formatted="false">Notify if quota drops below ideal pace (≤50%)</string>
+    <string name="settings_notif_test">Test notification</string>
+    <string name="settings_notif_test_sent">Test notification sent!</string>
+    <string name="settings_notif_test_need_perm">Enable notification permission first</string>
+    <string name="settings_battery_title">Widget stuck? Allow background battery</string>
+    <string name="settings_battery_body">Some phones put background apps to sleep. To keep the widget updating:\n1. Tap below → Battery → Unrestricted.\n2. On Samsung, also add the app to Never auto sleeping apps.</string>
+    <string name="settings_battery_open">Open app settings</string>
+
+    <!-- Widget -->
+    <string name="widget_title_short">AI Usage</string>
+    <string name="widget_tap_setup">Tap to set up</string>
+    <string name="widget_already_reset">already reset</string>
+    <string name="widget_read_stale">⊘ read %1$s</string>
+    <string name="widget_read_fresh">Read %1$s</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_reset_name">Quota resets (5h &amp; 7d)</string>
+    <string name="notif_channel_reset_desc">Notifies when a 5h or 7d quota resets.</string>
+    <string name="notif_channel_alerts_name">Critical &amp; exhausted limits</string>
+    <string name="notif_channel_alerts_desc" formatted="false">Notifies when a quota reaches critical (≤15%) or runs out (0%).</string>
+    <string name="notif_window_7d">7-day</string>
+    <string name="notif_reset_title">%1$s · %2$s reset</string>
+    <string name="notif_reset_body">%1$s available to use.</string>
+    <string name="notif_exhausted_title">%1$s · %2$s quota exhausted</string>
+    <string name="notif_exhausted_body">0%% left · resets in %1$s.</string>
+    <string name="notif_critical_title">%1$s · %2$s left (%3$s)</string>
+    <string name="notif_critical_body">Near limit · resets in %1$s.</string>
+    <string name="notif_fastburn_title">%1$s · Fast burn (%2$s)</string>
+    <string name="notif_fastburn_body">%1$s left · resets in %2$s.</string>
+    <string name="notif_test_title">AI Usage Monitor · Notifications active</string>
+    <string name="notif_test_body">You will be notified when 5h/7d quotas reset or reach critical levels.</string>
+
+    <!-- Connection & API errors -->
+    <string name="conn_connected_one">Connected · 1 provider</string>
+    <string name="conn_connected_many">Connected · %1$d providers</string>
+    <string name="conn_read_failed">Server found, but reading failed: %1$s</string>
+    <string name="err_url_empty">Enter the server address</string>
+    <string name="err_url_invalid">Invalid address</string>
+    <string name="err_url_https">Use an https:// address so your token is never sent in plain text</string>
+    <string name="err_auth_rejected">Access token rejected. Run `ai-usage-daemon pair` on your PC and scan the QR code again</string>
+    <string name="err_http_status">Server returned error %1$d</string>
+    <string name="err_host_not_found">Address not found. Is Tailscale connected?</string>
+    <string name="err_timeout">Server did not respond. Is it turned on?</string>
+    <string name="err_io">Could not reach the server. Check your internet, Tailscale, and that your PC is on</string>
+    <string name="err_unknown_format">Server returned an unknown format. Update the app and the service</string>
 </resources>

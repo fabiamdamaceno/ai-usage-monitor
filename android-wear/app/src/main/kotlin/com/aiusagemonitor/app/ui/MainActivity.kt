@@ -1,6 +1,7 @@
 package com.aiusagemonitor.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -8,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,9 +31,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aiusagemonitor.app.R
+import com.aiusagemonitor.app.data.AppLocale
+import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.app.data.SetupLink
 import com.aiusagemonitor.app.data.SnapshotRepository
 import com.aiusagemonitor.app.notifications.QuotaNotifier
@@ -55,18 +62,26 @@ import com.aiusagemonitor.app.widget.AiUsageGlanceWidget
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.network.normalizeServerUrl
-import com.aiusagemonitor.shared.network.serverUrlProblem
+import com.aiusagemonitor.shared.network.serverUrlError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-enum class AppTab(val label: String) {
-    INICIO("Início"),
-    TENDENCIA("Tendência"),
-    DISPOSITIVOS("Dispositivos"),
-    AJUSTES("Ajustes"),
+enum class AppTab(@StringRes val labelRes: Int) {
+    INICIO(R.string.tab_home),
+    TENDENCIA(R.string.tab_trend),
+    DISPOSITIVOS(R.string.tab_devices),
+    AJUSTES(R.string.tab_settings),
 }
 
 class MainActivity : ComponentActivity() {
     private var setupLink by mutableStateOf<SetupLink?>(null)
+
+    override fun attachBaseContext(newBase: Context) {
+        val lang = AppPrefs(newBase).language
+        super.attachBaseContext(AppLocale.localizedContext(newBase, lang))
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -77,6 +92,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Reopening from recents repeats the old intent; a used link must not come back
         if (savedInstanceState == null) setupLink = SetupLink.from(intent)
+        val initialLang = AppPrefs(applicationContext).language
+        AppLocale.syncSystemLocale(applicationContext, initialLang)
         QuotaNotifier.ensureChannels(applicationContext)
         QuotaSyncWorker.schedulePeriodic(applicationContext)
         AutoSyncScheduler.scheduleNext(applicationContext)
@@ -85,8 +102,9 @@ class MainActivity : ComponentActivity() {
             val repo = remember { SnapshotRepository(applicationContext) }
             val scope = rememberCoroutineScope()
 
-            var tab by remember { mutableStateOf(AppTab.INICIO) }
+            var tab by rememberSaveable { mutableStateOf(AppTab.INICIO) }
             var themeMode by remember { mutableStateOf(repo.prefs.themeMode) }
+            var language by remember { mutableStateOf(repo.prefs.language) }
             var widgetFilter by remember { mutableStateOf(repo.prefs.widgetProviderFilter) }
             var previewEnabled by remember { mutableStateOf(repo.prefs.useSimulatedPreview) }
             var notifyReset by remember { mutableStateOf(repo.prefs.notifyOnReset) }
@@ -124,7 +142,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(setupLink) {
                 if (setupLink != null) {
                     tab = AppTab.AJUSTES
-                    connMsg = "Confira o servidor e toque em \"Salvar e testar\"."
+                    connMsg = getString(R.string.settings_setup_link_hint)
                 }
             }
 
@@ -164,6 +182,7 @@ class MainActivity : ComponentActivity() {
                                 payload = payload,
                                 isSyncing = isSyncing,
                                 isSimulatedPreview = previewEnabled && repo.prefs.daemonUrl.isBlank(),
+                                language = language,
                                 palette = palette,
                                 onSync = { triggerSync(remoteRefresh = true) },
                                 onOpenSettings = { tab = AppTab.AJUSTES },
@@ -176,6 +195,7 @@ class MainActivity : ComponentActivity() {
                             )
                             AppTab.TENDENCIA -> TrendScreen(
                                 payload = payload,
+                                language = language,
                                 palette = palette,
                             )
                             AppTab.DISPOSITIVOS -> DevicesScreen(
@@ -192,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                 initialUrl = setupLink?.url ?: repo.prefs.daemonUrl,
                                 initialToken = setupLink?.token ?: repo.prefs.bearerToken,
                                 themeMode = themeMode,
+                                language = language,
                                 previewEnabled = previewEnabled,
                                 notifyReset = notifyReset,
                                 notifyCritical = notifyCritical,
@@ -201,21 +222,21 @@ class MainActivity : ComponentActivity() {
                                 palette = palette,
                                 onSaveAndTest = { rawUrl, t ->
                                     val u = normalizeServerUrl(rawUrl)
-                                    val problem = serverUrlProblem(u)
+                                    val problem = serverUrlError(u)
                                     if (problem != null) {
-                                        connMsg = problem
+                                        connMsg = AppLocale.urlErrorMessage(this@MainActivity, problem)
                                         return@SettingsScreen
                                     }
                                     repo.prefs.daemonUrl = u
                                     repo.prefs.bearerToken = t
                                     setupLink = null
                                     scope.launch {
-                                        connMsg = "Testando conexão..."
+                                        connMsg = getString(R.string.settings_testing)
                                         connMsg = repo.testConnection(u, t)
                                         val synced = repo.syncFromDaemon(triggerRemoteRefresh = false)
                                         payload = synced
                                         AiUsageGlanceWidget.refresh(applicationContext)
-                                        WearSyncBridge.pushConfigToWatch(applicationContext, u, t)
+                                        WearSyncBridge.pushConfigToWatch(applicationContext, u, t, language)
                                         WearSyncBridge.pushSnapshotToWatch(applicationContext, synced)
                                         AutoSyncScheduler.scheduleNext(applicationContext)
                                         if (synced.snapshot.syncState == SyncState.FRESH) askForNotificationsOnce()
@@ -225,6 +246,21 @@ class MainActivity : ComponentActivity() {
                                     repo.prefs.themeMode = m
                                     themeMode = m
                                     scope.launch { AiUsageGlanceWidget.refresh(applicationContext) }
+                                },
+                                onChangeLanguage = { newLang ->
+                                    if (newLang != language) {
+                                        repo.prefs.language = newLang
+                                        language = newLang
+                                        QuotaNotifier.ensureChannels(applicationContext)
+                                        // Survives activity recreation so widget and watch always receive the change
+                                        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                                            AiUsageGlanceWidget.refresh(applicationContext)
+                                            WearSyncBridge.pushLanguageToWatch(applicationContext, newLang)
+                                        }
+                                        if (!AppLocale.syncSystemLocale(applicationContext, newLang)) {
+                                            recreate()
+                                        }
+                                    }
                                 },
                                 onTogglePreview = { enabled ->
                                     repo.prefs.useSimulatedPreview = enabled
@@ -293,7 +329,7 @@ private fun OneUiBottomNav(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = t.label,
+                            text = stringResource(t.labelRes),
                             color = if (isSel) palette.focus else palette.textMuted,
                             fontSize = 12.sp,
                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,

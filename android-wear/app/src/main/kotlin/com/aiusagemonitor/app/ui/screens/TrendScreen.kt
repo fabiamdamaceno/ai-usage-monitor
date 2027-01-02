@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,13 +22,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.ui.components.BurnDownChart
 import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.app.ui.theme.colorFor
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.model.ClientStatePayload
 import com.aiusagemonitor.shared.model.SyncState
@@ -43,6 +45,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TrendScreen(
     payload: ClientStatePayload?,
+    language: AppLanguage,
     palette: AppPalette,
 ) {
     val now = System.currentTimeMillis() / 1000L
@@ -66,7 +69,7 @@ fun TrendScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = "Tendência",
+            text = stringResource(R.string.trend_title),
             color = palette.textPrimary,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -80,7 +83,7 @@ fun TrendScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Aguardando leituras do servidor para mostrar o gráfico.",
+                    text = stringResource(R.string.trend_waiting),
                     color = palette.textMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
@@ -137,13 +140,13 @@ fun TrendScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${activeProv.shortName} · Restante (${activeWin.id})",
+                        text = stringResource(R.string.trend_chart_title, activeProv.shortName, activeWin.id),
                         color = palette.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "$deltaSign${activeWin.paceDeltaPercent.roundToInt()}% vs ideal",
+                        text = stringResource(R.string.trend_vs_ideal, deltaSign, activeWin.paceDeltaPercent.roundToInt()),
                         color = statusCol,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
@@ -157,11 +160,13 @@ fun TrendScreen(
                     series = series,
                     stale = stale,
                     palette = palette,
+                    idealPaceLabel = stringResource(R.string.trend_ideal_pace),
+                    noDataLabel = stringResource(R.string.trend_chart_no_data),
                     height = 200.dp,
                 )
 
                 Text(
-                    text = "— Observado   --- Ritmo ideal   ··· Projeção [EST]",
+                    text = stringResource(R.string.trend_legend),
                     color = palette.textMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
@@ -187,12 +192,12 @@ fun TrendScreen(
                 val estSust = est?.sustainableDailyPct
                 val credBal = cred?.balanceNumeric
                 val rateTxt = if (estBurn != null) {
-                    "Ritmo recente: ~${estBurn}%/h [EST]"
+                    stringResource(R.string.trend_recent_pace, PaceEngine.formatDecimal(estBurn, 1, language))
                 } else {
-                    "Amostras no ciclo: ${series.size} (projeção após ≥2 leituras)"
+                    stringResource(R.string.trend_samples_cycle, series.size)
                 }
                 val etaTxt = if (estEta != null) {
-                    " · Esgota em ~${PaceEngine.formatCountdown(estEta)}"
+                    stringResource(R.string.trend_eta_suffix, PaceEngine.formatCountdown(estEta))
                 } else ""
                 Text(
                     text = "$rateTxt$etaTxt",
@@ -202,10 +207,12 @@ fun TrendScreen(
                 )
 
                 val sustTxt = if (estSust != null) {
-                    "Sustentável 7d: ~${estSust}%/dia"
-                } else "Sustentável 7d: —"
+                    stringResource(R.string.trend_sustainable, PaceEngine.formatDecimal(estSust, 1, language))
+                } else {
+                    stringResource(R.string.trend_sustainable_none)
+                }
                 val credTxt = if (cred != null && cred.hasCredits && credBal != null) {
-                    " · Créditos: ${"%.2f".format(credBal)}"
+                    stringResource(R.string.trend_credits_suffix, PaceEngine.formatDecimal(credBal, 2, language))
                 } else ""
                 Text(
                     text = "$sustTxt$credTxt",

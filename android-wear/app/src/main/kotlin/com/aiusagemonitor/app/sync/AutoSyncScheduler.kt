@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.os.SystemClock
 import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.app.data.SnapshotRepository
+import com.aiusagemonitor.app.notifications.QuotaNotifier
 import com.aiusagemonitor.app.widget.AiUsageGlanceWidget
 import com.aiusagemonitor.app.widget.AiUsageWidgetReceiver
 import com.aiusagemonitor.shared.domain.BackgroundSyncPlan
@@ -77,6 +78,7 @@ class AutoSyncAlarmReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
 
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            QuotaNotifier.ensureChannels(appCtx)
             QuotaSyncWorker.schedulePeriodic(appCtx)
             AutoSyncScheduler.scheduleNext(appCtx)
             return

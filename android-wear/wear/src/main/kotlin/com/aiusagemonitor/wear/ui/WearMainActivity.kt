@@ -1,8 +1,10 @@
 package com.aiusagemonitor.wear.ui
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,6 +56,7 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
@@ -62,6 +65,9 @@ import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
 import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.theme.ThemeTokens
 import com.aiusagemonitor.shared.theme.statusColorArgb
+import com.aiusagemonitor.wear.R
+import com.aiusagemonitor.wear.data.WearLocale
+import com.aiusagemonitor.wear.data.WearPrefs
 import com.aiusagemonitor.wear.data.WearSnapshotStore
 import kotlin.math.max
 import kotlin.math.min
@@ -75,19 +81,36 @@ import kotlinx.coroutines.launch
  */
 class WearMainActivity : ComponentActivity() {
     private val store by lazy { WearSnapshotStore(applicationContext) }
+    private var attachedLang: AppLanguage = AppLanguage.EN
+
+    override fun attachBaseContext(newBase: Context) {
+        attachedLang = WearPrefs(newBase).language
+        super.attachBaseContext(WearLocale.localizedContext(newBase, attachedLang))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WearLocale.syncSystemLocale(applicationContext, attachedLang)
         setContent {
             val scope = rememberCoroutineScope()
-            // Reloads on start and whenever the phone pushes a new reading
+            // Reloads on start and whenever the phone pushes a new reading or language
             val version by WearSnapshotStore.updates.collectAsStateWithLifecycle()
             val payload = remember(version) { store.loadCached() }
+            val currentLang = remember(version) { store.prefs.language }
             var sync by remember { mutableStateOf(SyncStatus.IDLE) }
+
+            LaunchedEffect(currentLang) {
+                if (currentLang != attachedLang) {
+                    if (!WearLocale.syncSystemLocale(applicationContext, currentLang)) {
+                        recreate()
+                    }
+                }
+            }
 
             MaterialTheme {
                 WearAppScreen(
                     payload = payload,
+                    language = currentLang,
                     sync = sync,
                     onSync = {
                         scope.launch {
@@ -101,10 +124,10 @@ class WearMainActivity : ComponentActivity() {
     }
 }
 
-private enum class SyncStatus(val label: String) {
-    IDLE("Atualizar"),
-    RUNNING("Atualizando…"),
-    FAILED("Falhou · repetir"),
+private enum class SyncStatus(@StringRes val labelRes: Int) {
+    IDLE(R.string.wear_sync_idle),
+    RUNNING(R.string.wear_sync_running),
+    FAILED(R.string.wear_sync_failed),
 }
 
 private fun paceColor(status: PaceStatus, stale: Boolean) = Color(statusColorArgb(status, stale))
@@ -129,6 +152,7 @@ private class DesignScale(private val density: Density, screenPx: Float) {
 @Composable
 private fun WearAppScreen(
     payload: ClientStatePayload?,
+    language: AppLanguage,
     sync: SyncStatus,
     onSync: () -> Unit,
 ) {
@@ -166,12 +190,12 @@ private fun WearAppScreen(
                     val top = ((DESIGN_SIZE - ROW_TOP_GAP - ROW_CONTENT_END - lastRow) / 2f).coerceAtLeast(0f)
                     Column(modifier = Modifier.padding(top = scale.dp(top))) {
                         for (prov in providers) {
-                            ProviderBand(prov = prov, now = now, stale = stale || prov.stale, scale = scale)
+                            ProviderBand(prov = prov, now = now, stale = stale || prov.stale, language = language, scale = scale)
                         }
                     }
                     if (stale) {
                         Text(
-                            text = "⊘ ${PaceEngine.formatAge(ageSecs)}",
+                            text = "⊘ ${PaceEngine.formatAge(ageSecs, language)}",
                             color = MutedText,
                             fontSize = scale.sp(22f),
                             maxLines = 1,
@@ -189,7 +213,7 @@ private fun WearAppScreen(
                     enabled = sync != SyncStatus.RUNNING,
                     label = {
                         Text(
-                            text = sync.label,
+                            text = stringResource(sync.labelRes),
                             fontSize = scale.sp(26f),
                             fontWeight = FontWeight.Bold,
                         )
@@ -228,7 +252,7 @@ private fun EmptyState(scale: DesignScale, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Sem dados ainda",
+            text = stringResource(R.string.wear_empty_title),
             color = Color.White,
             fontSize = scale.sp(34f),
             fontWeight = FontWeight.Bold,
@@ -236,7 +260,7 @@ private fun EmptyState(scale: DesignScale, modifier: Modifier) {
         )
         Spacer(Modifier.height(scale.dp(8f)))
         Text(
-            text = "Abra o app AI Usage Monitor no celular",
+            text = stringResource(R.string.wear_empty_body),
             color = MutedText,
             fontSize = scale.sp(26f),
             textAlign = TextAlign.Center,
@@ -250,6 +274,7 @@ private fun ProviderBand(
     prov: ProviderQuotaSnapshot,
     now: Long,
     stale: Boolean,
+    language: AppLanguage,
     scale: DesignScale,
 ) {
     val headline = prov.headlineWindow ?: return
@@ -260,7 +285,7 @@ private fun ProviderBand(
     val main = secondary?.takeIf { swapped } ?: headline
     val other = if (main === headline) secondary else headline
     val mainColor = paceColor(main.paceStatus, stale)
-    val spoken = QuotaText.describe(prov, main, now, stale)
+    val spoken = QuotaText.describe(prov, main, now, stale, language)
     val mainPct = main.remainingPercent.roundToInt()
     val otherPct = other?.remainingPercent?.roundToInt()
     // Old data says so with a symbol, not only with gray
@@ -272,7 +297,7 @@ private fun ProviderBand(
         modifier = Modifier
             .fillMaxWidth()
             .height(scale.dp(ROW_PITCH))
-            .clickable(enabled = secondary != null, onClickLabel = "Alternar entre 5h e 7 dias") { swapped = !swapped }
+            .clickable(enabled = secondary != null, onClickLabel = stringResource(R.string.wear_toggle_window)) { swapped = !swapped }
             .padding(horizontal = scale.dp(SIDE_INSET)),
     ) {
         Spacer(Modifier.height(scale.dp(3f)))

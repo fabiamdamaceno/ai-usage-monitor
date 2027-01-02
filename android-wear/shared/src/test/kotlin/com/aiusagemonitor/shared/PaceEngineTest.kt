@@ -1,5 +1,6 @@
 package com.aiusagemonitor.shared
 
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ProviderKind
@@ -28,8 +29,30 @@ class PaceEngineTest {
     fun readingTimeCarriesTheDateWhenItIsNotFromToday() {
         val utc = ZoneId.of("UTC")
         val readAt = 1_797_700_000L // 2026-12-19 17:06 UTC
-        assertEquals("às 17:06", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc))
-        assertEquals("19/12 17:06", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc))
+        assertEquals("at 5:06 PM", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc, AppLanguage.EN))
+        assertEquals("Dec 19, 5:06 PM", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc, AppLanguage.EN))
+        assertEquals("às 17:06", PaceEngine.formatReadAt(readAt, readAt + 3_600, utc, AppLanguage.PT))
+        assertEquals("19/12 17:06", PaceEngine.formatReadAt(readAt, readAt + 86_400, utc, AppLanguage.PT))
+    }
+
+    @Test
+    fun freshInstallDefaultsToEnglishAndLegacyInstallKeepsPortuguese() {
+        assertEquals(AppLanguage.EN, AppLanguage.resolveInitial(savedCode = null, hasExistingData = false))
+        assertEquals(AppLanguage.PT, AppLanguage.resolveInitial(savedCode = null, hasExistingData = true))
+        assertEquals(AppLanguage.EN, AppLanguage.resolveInitial(savedCode = "en", hasExistingData = true))
+        assertEquals(AppLanguage.PT, AppLanguage.resolveInitial(savedCode = "pt", hasExistingData = false))
+    }
+
+    @Test
+    fun formatsAgesAndDecimalsPerLanguage() {
+        assertEquals("45s ago", PaceEngine.formatAge(45, AppLanguage.EN))
+        assertEquals("há 45s", PaceEngine.formatAge(45, AppLanguage.PT))
+        assertEquals("2h15m ago", PaceEngine.formatAge(8_100, AppLanguage.EN))
+        assertEquals("há 2h15m", PaceEngine.formatAge(8_100, AppLanguage.PT))
+        assertEquals("14.2", PaceEngine.formatDecimal(14.2, 1, AppLanguage.EN))
+        assertEquals("14,2", PaceEngine.formatDecimal(14.2, 1, AppLanguage.PT))
+        assertEquals("25.00", PaceEngine.formatDecimal(25.0, 2, AppLanguage.EN))
+        assertEquals("25,00", PaceEngine.formatDecimal(25.0, 2, AppLanguage.PT))
     }
 
     @Test

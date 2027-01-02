@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -35,10 +36,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.ui.components.ProviderIcon
 import com.aiusagemonitor.app.ui.components.TickBar40
 import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.app.ui.theme.colorFor
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
@@ -58,6 +61,7 @@ fun HomeScreen(
     payload: ClientStatePayload?,
     isSyncing: Boolean,
     isSimulatedPreview: Boolean,
+    language: AppLanguage,
     palette: AppPalette,
     onSync: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -72,6 +76,7 @@ fun HomeScreen(
     }
     val stale = PaceEngine.isStale(state)
     val ageSecs = if (snap != null && snap.fetchedAt > 0L) (now - snap.fetchedAt).coerceAtLeast(0L) else 0L
+    val ageText = PaceEngine.formatAge(ageSecs, language)
     val providers = snap?.providers.orEmpty()
     // 3 cards plus a status banner must fit on a common phone without scrolling
     val compact = providers.size > 2
@@ -90,7 +95,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "AI Usage Monitor",
+                text = stringResource(R.string.app_name),
                 color = palette.textPrimary,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
@@ -108,7 +113,7 @@ fun HomeScreen(
                 ),
             ) {
                 Text(
-                    text = if (isSyncing) "..." else "Sync",
+                    text = if (isSyncing) "..." else stringResource(R.string.action_sync),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -118,7 +123,7 @@ fun HomeScreen(
 
         if (isSimulatedPreview) {
             StatusBanner(
-                text = "Modo demonstração (dados simulados) — configure o servidor em Ajustes",
+                text = stringResource(R.string.home_demo_banner),
                 borderColor = palette.focus,
                 textColor = palette.focus,
                 palette = palette,
@@ -137,13 +142,16 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = if (state == SyncState.AUTH_EXPIRED) "Acesso recusado" else "Conecte ao seu servidor",
+                        text = stringResource(
+                            if (state == SyncState.AUTH_EXPIRED) R.string.home_auth_rejected_title
+                            else R.string.home_connect_title,
+                        ),
                         color = palette.textPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = snap?.errorMessage ?: "Rode \"ai-usage-daemon pair\" no computador ou Raspberry Pi e aponte a câmera para o QR code, ou preencha em Ajustes.",
+                        text = snap?.errorMessage ?: stringResource(R.string.home_connect_hint),
                         color = palette.textSecondary,
                         fontSize = 13.sp,
                     )
@@ -153,14 +161,14 @@ fun HomeScreen(
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = palette.focus, contentColor = palette.bgCanvas),
                         ) {
-                            Text("Abrir Ajustes", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.home_open_settings), fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = onEnablePreview,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, palette.borderStrong),
                         ) {
-                            Text("Ver demo", color = palette.textPrimary)
+                            Text(stringResource(R.string.home_try_demo), color = palette.textPrimary)
                         }
                     }
                 }
@@ -170,16 +178,16 @@ fun HomeScreen(
 
         // Only show banner if stale / offline / 401 / exhausted
         if (stale) {
-            val msg = when (state) {
-                SyncState.AUTH_EXPIRED -> "⊘ Acesso recusado. Último dado de ${PaceEngine.formatAge(ageSecs)}"
-                else -> "⊘ Sem dados novos. Último de ${PaceEngine.formatAge(ageSecs)}"
-            }
+            val msg = stringResource(
+                if (state == SyncState.AUTH_EXPIRED) R.string.home_stale_auth else R.string.home_stale_generic,
+                ageText,
+            )
             StatusBanner(listOfNotNull(msg, snap?.errorMessage).joinToString("\n"), palette.stale, palette.textSecondary, palette)
         } else {
             val spent = providers.filter { !it.stale }.mapNotNull { prov ->
                 prov.bindingWindow?.takeIf { it.paceStatus == PaceStatus.EXHAUSTED }?.let { win ->
                     val left = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now))
-                    "■ ${prov.shortName} (${win.id}) esgotado · renova em $left"
+                    stringResource(R.string.home_spent_banner, prov.shortName, win.id, left)
                 }
             }
             if (spent.isNotEmpty()) {
@@ -196,16 +204,22 @@ fun HomeScreen(
 
         // Minimal Provider Cards (Codex, Gemini, Claude)
         for (prov in providers) {
-            ProviderMinimalCard(prov = prov, now = now, stale = stale || prov.stale, compact = compact, palette = palette)
+            ProviderMinimalCard(
+                prov = prov,
+                now = now,
+                stale = stale || prov.stale,
+                compact = compact,
+                language = language,
+                palette = palette,
+            )
         }
 
         // Minimal Footer
         Text(
-            text = if (stale) {
-                "⊘ Sem dados novos ${PaceEngine.formatAge(ageSecs)}"
-            } else {
-                "Atualizado ${PaceEngine.formatAge(ageSecs)} · traço = tempo que falta"
-            },
+            text = stringResource(
+                if (stale) R.string.home_footer_stale else R.string.home_footer_fresh,
+                ageText,
+            ),
             color = palette.textMuted,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
@@ -260,6 +274,7 @@ private fun ProviderMinimalCard(
     now: Long,
     stale: Boolean,
     compact: Boolean,
+    language: AppLanguage,
     palette: AppPalette,
 ) {
     val iconColor = palette.colorFor(prov.worstStatus, stale)
@@ -285,7 +300,7 @@ private fun ProviderMinimalCard(
                 if (prov.stale && prov.fetchedAt > 0L) {
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = "⊘ ${PaceEngine.formatAge(now - prov.fetchedAt)}",
+                        text = "⊘ ${PaceEngine.formatAge(now - prov.fetchedAt, language)}",
                         color = palette.textMuted,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
@@ -297,7 +312,7 @@ private fun ProviderMinimalCard(
                 val secsLeft = PaceEngine.liveSecondsUntilReset(win, now)
                 val timeRemPct = PaceEngine.liveTimeRemainingPercent(win, now)
                 val wColor = palette.colorFor(win.paceStatus, stale)
-                val spoken = QuotaText.describe(prov, win, now, stale)
+                val spoken = QuotaText.describe(prov, win, now, stale, language)
                 Column(
                     modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -324,7 +339,7 @@ private fun ProviderMinimalCard(
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                             )
-                            QuotaText.statusWord(win.paceStatus, stale)?.let { word ->
+                            QuotaText.statusWord(win.paceStatus, stale, language)?.let { word ->
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = word,
@@ -336,7 +351,7 @@ private fun ProviderMinimalCard(
                             }
                         }
                         Text(
-                            text = QuotaText.renewal(secsLeft, stale),
+                            text = QuotaText.renewal(secsLeft, stale, language),
                             color = palette.textSecondary,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,

@@ -52,6 +52,10 @@ class WearSnapshotStore(
         }
     }
 
+    fun notifyUpdated() {
+        savedCount.update { it + 1 }
+    }
+
     /**
      * Gets a new reading through the phone, which reaches the private network; without a phone
      * nearby, tries the server directly. Returns false (keeping the last reading) if both fail.

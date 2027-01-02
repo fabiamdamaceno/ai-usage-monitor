@@ -61,21 +61,44 @@ object PaceEngine {
         return if ('h' in txt) txt.removeSuffix("m") else txt
     }
 
-    fun formatAge(secs: Long): String {
+    fun formatAge(secs: Long, lang: AppLanguage = AppLanguage.EN): String {
         val s = max(0L, secs)
-        if (s < 60L) return "há ${s}s"
-        val m = s / 60L
-        if (m < 60L) return "há ${m}m"
-        return "há ${m / 60L}h${m % 60L}m"
+        return if (lang == AppLanguage.PT) {
+            when {
+                s < 60L -> "há ${s}s"
+                s < 3_600L -> "há ${s / 60L}m"
+                else -> "há ${s / 3_600L}h${(s % 3_600L) / 60L}m"
+            }
+        } else {
+            when {
+                s < 60L -> "${s}s ago"
+                s < 3_600L -> "${s / 60L}m ago"
+                else -> "${s / 3_600L}h${(s % 3_600L) / 60L}m ago"
+            }
+        }
     }
 
     /** Clock time of a reading, which stays true even on a widget that is not redrawn for a while. */
-    fun formatReadAt(epochSec: Long, nowEpochSec: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    fun formatReadAt(
+        epochSec: Long,
+        nowEpochSec: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        lang: AppLanguage = AppLanguage.EN,
+    ): String {
         val at = Instant.ofEpochSecond(epochSec).atZone(zone)
         val today = Instant.ofEpochSecond(nowEpochSec).atZone(zone).toLocalDate()
-        val pattern = if (at.toLocalDate() == today) "'às' HH:mm" else "dd/MM HH:mm"
-        return at.format(DateTimeFormatter.ofPattern(pattern))
+        val sameDay = at.toLocalDate() == today
+        val pattern = when {
+            lang == AppLanguage.PT && sameDay -> "'às' HH:mm"
+            lang == AppLanguage.PT -> "dd/MM HH:mm"
+            sameDay -> "'at' h:mm a"
+            else -> "MMM d, h:mm a"
+        }
+        return at.format(DateTimeFormatter.ofPattern(pattern, lang.locale))
     }
+
+    fun formatDecimal(value: Double, decimals: Int = 1, lang: AppLanguage = AppLanguage.EN): String =
+        String.format(lang.locale, "%.${decimals}f", value)
 
     fun formatPercent(pct: Double): String = "${pct.coerceIn(0.0, 100.0).roundToInt()}%"
 }

@@ -29,10 +29,14 @@ import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import com.aiusagemonitor.shared.domain.PaceEngine
+import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderKind
 import com.aiusagemonitor.shared.model.SyncState
 import com.aiusagemonitor.shared.theme.statusColorArgb
+import com.aiusagemonitor.wear.R
+import com.aiusagemonitor.wear.data.WearLocale
+import com.aiusagemonitor.wear.data.WearPrefs
 import com.aiusagemonitor.wear.data.WearSnapshotStore
 import com.aiusagemonitor.wear.ui.WearMainActivity
 import com.aiusagemonitor.wear.ui.iconRes
@@ -79,12 +83,14 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
             resetsAt = sampleReset,
             status = PaceStatus.OK,
             stale = false,
-            desc = "${targetKind.name} $targetWindowId",
+            desc = "${targetKind.name} $targetWindowId ${samplePct.roundToInt()}%",
         )
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
         val store = WearSnapshotStore(applicationContext)
+        val lang = WearPrefs(applicationContext).language
+        val res = WearLocale.localizedContext(applicationContext, lang)
         val payload = store.loadCached()
         val now = System.currentTimeMillis() / 1000L
         val snap = payload?.snapshot
@@ -98,15 +104,22 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
         val pct = win?.remainingPercent?.toFloat()?.coerceIn(0f, 100f)
         val resetsAt = win?.resetsAt ?: (now + 3600L)
         val status = win?.paceStatus ?: PaceStatus.UNKNOWN
+        val itemStale = win == null || stale || prov?.stale == true
+        val fallbackName = "${prov?.shortName ?: targetKind.name} ${win?.id ?: targetWindowId}"
+        val spoken = if (prov != null && win != null) {
+            QuotaText.describe(prov, win, now, itemStale, lang)
+        } else {
+            res.getString(R.string.comp_no_data, fallbackName)
+        }
 
         return buildData(
             type = request.complicationType,
             pct = pct,
             resetsAt = resetsAt,
             status = status,
-            stale = win == null || stale || prov?.stale == true,
+            stale = itemStale,
             hasData = win != null,
-            desc = "${prov?.shortName ?: targetKind.name} ${win?.id ?: targetWindowId}",
+            desc = spoken,
         )
     }
 
@@ -191,7 +204,7 @@ abstract class BaseQuotaComplicationService : SuspendingComplicationDataSourceSe
             else -> "${numericPct.roundToInt()}%"
         }
         val plainPct = PlainComplicationText.Builder(pctLabel).build()
-        val contentDesc = PlainComplicationText.Builder("$desc $pctLabel").build()
+        val contentDesc = PlainComplicationText.Builder(desc).build()
         val resetCountdown = if (!hasData) {
             PlainComplicationText.Builder("—").build()
         } else if (stale) {

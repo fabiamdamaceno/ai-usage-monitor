@@ -1,10 +1,28 @@
 package com.aiusagemonitor.app.data
 
 import android.content.Context
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.RenewalRule
+import java.io.File
 
 class AppPrefs(context: Context) {
-    private val prefs = context.getSharedPreferences("ai_usage_monitor_prefs", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext ?: context
+    private val prefs = appContext.getSharedPreferences("ai_usage_monitor_prefs", Context.MODE_PRIVATE)
+
+    /**
+     * Resolved once on first access so fresh installs persist "en" before other prefs are saved,
+     * while existing pre-i18n installs keep "pt".
+     */
+    var language: AppLanguage
+        get() {
+            val saved = prefs.getString(KEY_LANGUAGE, null)
+            if (!saved.isNullOrBlank()) return AppLanguage.fromCode(saved)
+            val hasExisting = prefs.all.isNotEmpty() || File(appContext.filesDir, "latest_state.json").exists()
+            val resolved = AppLanguage.resolveInitial(savedCode = null, hasExistingData = hasExisting)
+            prefs.edit().putString(KEY_LANGUAGE, resolved.code).apply()
+            return resolved
+        }
+        set(value) = prefs.edit().putString(KEY_LANGUAGE, value.code).apply()
 
     var daemonUrl: String
         get() = prefs.getString("daemon_url", "") ?: ""
@@ -83,6 +101,7 @@ class AppPrefs(context: Context) {
     }
 
     private companion object {
+        const val KEY_LANGUAGE = "app_language"
         const val FIRED_KEYS = "fired_notifications"
         const val KEEP_FIRED_SECS = 86_400L
     }

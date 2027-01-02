@@ -41,11 +41,14 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import com.aiusagemonitor.app.R
+import com.aiusagemonitor.app.data.AppLocale
 import com.aiusagemonitor.app.data.SnapshotRepository
 import com.aiusagemonitor.app.sync.QuotaSyncWorker
 import com.aiusagemonitor.app.ui.MainActivity
 import com.aiusagemonitor.app.ui.components.ProviderIconBitmapRenderer
 import com.aiusagemonitor.app.ui.components.TickBarBitmapRenderer
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.PaceEngine
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.ClientStatePayload
@@ -93,10 +96,14 @@ class AiUsageGlanceWidget : GlanceAppWidget() {
             // update, so the data has to be read here: outside, a second reading would be ignored
             val current by version.collectAsState()
             val payload = remember(current) { repo.loadCached() }
+            val language = remember(current) { repo.prefs.language }
+            val resCtx = remember(current, language) { AppLocale.localizedContext(context, language) }
             WidgetRoot(
                 payload = payload,
                 providerFilter = repo.prefs.widgetProviderFilter,
                 dark = repo.prefs.themeMode != "light",
+                language = language,
+                resCtx = resCtx,
             )
         }
     }
@@ -117,6 +124,8 @@ private fun WidgetRoot(
     payload: ClientStatePayload?,
     providerFilter: String,
     dark: Boolean,
+    language: AppLanguage,
+    resCtx: Context,
 ) {
     val size = LocalSize.current
     val now = System.currentTimeMillis() / 1000L
@@ -154,12 +163,12 @@ private fun WidgetRoot(
     ) {
         if (providers.isEmpty()) {
             Text(
-                text = "AI Usage",
+                text = resCtx.getString(R.string.widget_title_short),
                 style = TextStyle(color = textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp),
             )
             Spacer(GlanceModifier.height(4.dp))
             Text(
-                text = "Toque p/ configurar",
+                text = resCtx.getString(R.string.widget_tap_setup),
                 style = TextStyle(color = textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
             )
             return@Column
@@ -167,17 +176,18 @@ private fun WidgetRoot(
 
         val primary = providers.first()
         when {
-            size.width < 120.dp -> Layout1x1(primary, now, stale || primary.stale, dark, textSec)
-            size.height < 125.dp && size.width < 190.dp -> Layout2x1(primary, now, stale || primary.stale, dark, textSec)
+            size.width < 120.dp -> Layout1x1(primary, now, stale || primary.stale, dark, language, textSec)
+            size.height < 125.dp && size.width < 190.dp -> Layout2x1(primary, now, stale || primary.stale, dark, language, textSec)
             size.height < 125.dp -> LayoutWide1Row(
                 providers = providers,
                 now = now,
                 stale = stale,
                 dark = dark,
+                language = language,
                 showWeeklyReset = providers.size <= 2 || size.width >= 275.dp,
                 textSec = textSec,
             )
-            size.width < 190.dp -> Layout2x2(providers, now, stale, dark, dense, textSec)
+            size.width < 190.dp -> Layout2x2(providers, now, stale, dark, dense, language, textSec)
             else -> LayoutWideRows(
                 providers = providers,
                 now = now,
@@ -187,6 +197,8 @@ private fun WidgetRoot(
                 dense = dense,
                 roomy = roomy,
                 isExtraWide = size.width >= 275.dp,
+                language = language,
+                resCtx = resCtx,
                 textPrimary = textPrimary,
                 textSec = textSec,
                 textMuted = textMuted,
@@ -202,12 +214,13 @@ private fun Layout1x1(
     now: Long,
     stale: Boolean,
     dark: Boolean,
+    language: AppLanguage,
     textSec: ColorProvider,
 ) {
     val win = prov.headlineWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
     val iconArgb = statusColorArgb(prov.worstStatus, stale, dark)
-    val spoken = QuotaText.describe(prov, win, now, stale)
+    val spoken = QuotaText.describe(prov, win, now, stale, language)
     val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 48)
     val secs = PaceEngine.liveSecondsUntilReset(win, now)
 
@@ -240,12 +253,13 @@ private fun Layout2x1(
     now: Long,
     stale: Boolean,
     dark: Boolean,
+    language: AppLanguage,
     textSec: ColorProvider,
 ) {
     val win = prov.headlineWindow ?: return
     val argb = statusColorArgb(win.paceStatus, stale, dark)
     val iconArgb = statusColorArgb(prov.worstStatus, stale, dark)
-    val spoken = QuotaText.describe(prov, win, now, stale)
+    val spoken = QuotaText.describe(prov, win, now, stale, language)
     val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
     val barBmp = TickBarBitmapRenderer.render(
         remainingPercent = win.remainingPercent,
@@ -297,6 +311,7 @@ private fun LayoutWide1Row(
     now: Long,
     stale: Boolean,
     dark: Boolean,
+    language: AppLanguage,
     showWeeklyReset: Boolean,
     textSec: ColorProvider,
 ) {
@@ -311,7 +326,7 @@ private fun LayoutWide1Row(
             val old = stale || prov.stale
             val argb = statusColorArgb(main?.paceStatus ?: PaceStatus.OK, old, dark)
             val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
-            val spoken = if (main != null) QuotaText.describe(prov, main, now, old) else prov.shortName
+            val spoken = if (main != null) QuotaText.describe(prov, main, now, old, language) else prov.shortName
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
             Row(
                 modifier = GlanceModifier.defaultWeight(),
@@ -351,6 +366,7 @@ private fun Layout2x2(
     stale: Boolean,
     dark: Boolean,
     dense: Boolean,
+    language: AppLanguage,
     textSec: ColorProvider,
 ) {
     val fillHeight = providers.size > 2
@@ -362,7 +378,7 @@ private fun Layout2x2(
             val old = stale || prov.stale
             val argb = statusColorArgb(win.paceStatus, old, dark)
             val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
-            val spoken = QuotaText.describe(prov, win, now, old)
+            val spoken = QuotaText.describe(prov, win, now, old, language)
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 44)
             val barBmp = TickBarBitmapRenderer.render(
                 remainingPercent = win.remainingPercent,
@@ -420,6 +436,8 @@ private fun LayoutWideRows(
     dense: Boolean,
     roomy: Boolean,
     isExtraWide: Boolean,
+    language: AppLanguage,
+    resCtx: Context,
     textPrimary: ColorProvider,
     textSec: ColorProvider,
     textMuted: ColorProvider,
@@ -427,6 +445,7 @@ private fun LayoutWideRows(
 ) {
     val tickCount = if (isExtraWide) 40 else 25
     val barWidthPx = if (isExtraWide) 760 else 500
+    val alreadyResetLabel = resCtx.getString(R.string.widget_already_reset)
 
     val fillHeight = providers.size > 2
 
@@ -438,7 +457,7 @@ private fun LayoutWideRows(
             val old = stale || prov.stale
             val argb = statusColorArgb(main.paceStatus, old, dark)
             val iconArgb = statusColorArgb(prov.worstStatus, old, dark)
-            val spoken = QuotaText.describe(prov, main, now, old)
+            val spoken = QuotaText.describe(prov, main, now, old, language)
             val iconBmp = ProviderIconBitmapRenderer.render(prov.kind, iconArgb, 48)
             val barBmp = TickBarBitmapRenderer.render(
                 remainingPercent = main.remainingPercent,
@@ -452,11 +471,14 @@ private fun LayoutWideRows(
             )
             fun countdown(w: QuotaWindow): String {
                 val left = PaceEngine.liveSecondsUntilReset(w, now)
-                return if (old && left == 0L) "já renovou" else PaceEngine.formatCountdown(left).replace(" ", "")
+                return if (old && left == 0L) alreadyResetLabel else PaceEngine.formatCountdown(left).replace(" ", "")
             }
             val rightMeta = when {
                 // Only this provider failed, so the age at the bottom does not apply to it
-                prov.stale && !stale -> "⊘ lido ${PaceEngine.formatReadAt(prov.fetchedAt, now)}"
+                prov.stale && !stale -> resCtx.getString(
+                    R.string.widget_read_stale,
+                    PaceEngine.formatReadAt(prov.fetchedAt, now, lang = language),
+                )
                 other == null -> countdown(main)
                 prov.isWeeklyExhausted -> "${countdown(main)} · ${other.id} ${other.remainingPercent.roundToInt()}%"
                 else -> "${countdown(main)} · ${countdown(other)} ${other.remainingPercent.roundToInt()}%"
@@ -500,13 +522,14 @@ private fun LayoutWideRows(
 
         Spacer(GlanceModifier.height(if (dense) 3.dp else 7.dp))
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val readAt = PaceEngine.formatReadAt(fetchedAt, now, lang = language)
             Text(
-                text = (if (stale) "⊘ lido " else "Lido ") + PaceEngine.formatReadAt(fetchedAt, now),
+                text = resCtx.getString(if (stale) R.string.widget_read_stale else R.string.widget_read_fresh, readAt),
                 style = TextStyle(color = textMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp),
             )
             Spacer(GlanceModifier.defaultWeight())
             Text(
-                text = "Sync",
+                text = resCtx.getString(R.string.action_sync),
                 style = TextStyle(color = accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 10.sp),
                 modifier = GlanceModifier.clickable(actionRunCallback<RefreshWidgetAction>()),
             )

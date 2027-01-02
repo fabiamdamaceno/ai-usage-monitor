@@ -40,6 +40,8 @@ fun BurnDownChart(
     series: List<CyclePoint>,
     stale: Boolean,
     palette: AppPalette,
+    idealPaceLabel: String = "Ideal pace",
+    noDataLabel: String = "No data for this window",
     height: Dp = 200.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -112,7 +114,7 @@ fun BurnDownChart(
         }
 
         if (window == null) {
-            drawContext.canvas.nativeCanvas.drawText("Sem dados para esta janela", x0 + 12.dp.toPx(), y0 + plotH / 2f, axisPaint)
+            drawContext.canvas.nativeCanvas.drawText(noDataLabel, x0 + 12.dp.toPx(), y0 + plotH / 2f, axisPaint)
             return@Canvas
         }
 
@@ -131,7 +133,7 @@ fun BurnDownChart(
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 9f)),
         )
         drawContext.canvas.nativeCanvas.drawText(
-            "Ritmo ideal",
+            idealPaceLabel,
             x0 + plotW * 0.65f,
             toY(43.0),
             axisPaint,

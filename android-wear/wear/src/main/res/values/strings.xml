@@ -6,6 +6,15 @@
     <string name="comp_gemini_7d">Gemini · 7d</string>
     <string name="comp_claude_5h">Claude · 5h</string>
     <string name="comp_claude_7d">Claude · 7d</string>
-    <string name="tile_label">Franquias IA</string>
-    <string name="tile_description">Codex, Gemini e Claude: quanto resta, quando renova e o ritmo.</string>
+    <string name="tile_label">AI Quotas</string>
+    <string name="tile_description">Codex, Gemini and Claude: how much is left, when it resets, and your pace.</string>
+
+    <string name="wear_sync_idle">Refresh</string>
+    <string name="wear_sync_running">Refreshing…</string>
+    <string name="wear_sync_failed">Failed · retry</string>
+    <string name="wear_empty_title">No data yet</string>
+    <string name="wear_empty_body">Open AI Usage Monitor on your phone</string>
+    <string name="wear_toggle_window">Switch between 5h and 7d</string>
+    <string name="wear_tile_tap_open">Tap to open</string>
+    <string name="comp_no_data">%1$s, no data</string>
 </resources>

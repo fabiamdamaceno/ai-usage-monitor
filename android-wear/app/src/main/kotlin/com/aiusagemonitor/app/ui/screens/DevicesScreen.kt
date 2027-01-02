@@ -20,10 +20,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.ui.components.ProviderIcon
 import com.aiusagemonitor.app.ui.theme.AppPalette
 import com.aiusagemonitor.shared.model.ProviderKind
@@ -44,7 +46,7 @@ fun DevicesScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = "Dispositivos",
+            text = stringResource(R.string.devices_title),
             color = palette.textPrimary,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -62,25 +64,30 @@ fun DevicesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Widget na tela inicial",
+                    text = stringResource(R.string.devices_widget_title),
                     color = palette.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Pressione e segure a tela inicial → Widgets → AI Usage Monitor. Ajuste o tamanho como quiser; com 4×2 cabem os três provedores com as barras.",
+                    text = stringResource(R.string.devices_widget_body),
                     color = palette.textSecondary,
                     fontSize = 12.sp,
                 )
                 Text(
-                    text = "Mostrar no widget",
+                    text = stringResource(R.string.devices_widget_show),
                     color = palette.textMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for ((code, lbl) in listOf("all" to "Todos", "codex" to "Codex", "gemini" to "Gemini", "claude" to "Claude")) {
+                    for ((code, lbl) in listOf(
+                        "all" to stringResource(R.string.provider_all),
+                        "codex" to "Codex",
+                        "gemini" to "Gemini",
+                        "claude" to "Claude",
+                    )) {
                         val sel = widgetFilter == code
                         OutlinedButton(
                             onClick = { onChangeWidgetFilter(code) },
@@ -99,7 +106,7 @@ fun DevicesScreen(
             }
         }
 
-        // Provedores suportados
+        // Supported providers
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = palette.bgSurface,
@@ -111,29 +118,29 @@ fun DevicesScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Provedores",
+                    text = stringResource(R.string.devices_providers_title),
                     color = palette.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                for ((kind, title) in listOf(
-                    ProviderKind.CODEX to "ChatGPT e Codex",
-                    ProviderKind.GEMINI to "Gemini (Antigravity)",
-                    ProviderKind.CLAUDE to "Claude",
+                for ((kind, titleRes) in listOf(
+                    ProviderKind.CODEX to R.string.devices_provider_codex,
+                    ProviderKind.GEMINI to R.string.devices_provider_gemini,
+                    ProviderKind.CLAUDE to R.string.devices_provider_claude,
                 )) {
                     val connected = providers.firstOrNull { it.kind == kind }
-                    val desc = when {
-                        connected == null -> "Não conectado no servidor"
-                        connected.stale -> "Sem leitura recente"
-                        else -> "Conectado"
+                    val descRes = when {
+                        connected == null -> R.string.devices_status_disconnected
+                        connected.stale -> R.string.devices_status_stale
+                        else -> R.string.devices_status_connected
                     }
                     val col = if (connected == null || connected.stale) palette.stale else palette.ok
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProviderIcon(kind = kind, color = col, size = 20.dp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text(title, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(desc, color = palette.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text(stringResource(titleRes), color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(descRes), color = palette.textMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                         }
                     }
                 }
@@ -152,13 +159,13 @@ fun DevicesScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "Relógio (Wear OS)",
+                    text = stringResource(R.string.devices_watch_title),
                     color = palette.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Com o app instalado no relógio, os dados chegam sozinhos por este celular. No mostrador, toque em Personalizar → Complicações para incluir cada franquia; nos blocos, adicione Franquias IA.",
+                    text = stringResource(R.string.devices_watch_body),
                     color = palette.textSecondary,
                     fontSize = 12.sp,
                 )

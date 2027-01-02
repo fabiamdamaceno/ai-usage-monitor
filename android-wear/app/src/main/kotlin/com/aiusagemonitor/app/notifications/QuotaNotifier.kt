@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.aiusagemonitor.app.R
+import com.aiusagemonitor.app.data.AppLocale
 import com.aiusagemonitor.app.data.AppPrefs
 import com.aiusagemonitor.app.ui.MainActivity
 import com.aiusagemonitor.shared.domain.PaceEngine
@@ -35,22 +36,23 @@ object QuotaNotifier {
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val res = AppLocale.localizedContext(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val resetCh = NotificationChannel(
             CHANNEL_RESET,
-            "Renovação de franquia (5h e 7d)",
+            res.getString(R.string.notif_channel_reset_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Avisa quando uma janela de 5h ou 7d é renovada."
+            description = res.getString(R.string.notif_channel_reset_desc)
         }
 
         val alertCh = NotificationChannel(
             CHANNEL_ALERTS,
-            "Limite crítico e esgotado",
+            res.getString(R.string.notif_channel_alerts_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Avisa quando uma franquia chega ao nível crítico (≤15%) ou esgota (0%)."
+            description = res.getString(R.string.notif_channel_alerts_desc)
         }
 
         nm.createNotificationChannel(resetCh)
@@ -76,6 +78,7 @@ object QuotaNotifier {
 
         ensureChannels(context)
         val prefs = AppPrefs(context)
+        val res = AppLocale.localizedContext(context, prefs.language)
         val now = System.currentTimeMillis() / 1000L
 
         val prevByProvider = previous?.snapshot?.providers.orEmpty().associateBy { it.id }
@@ -93,22 +96,50 @@ object QuotaNotifier {
 
             for (win in prov.primaryBucketWindows) {
                 val left = "${win.remainingPercent.roundToInt()}%"
-                val renews = "renova em ${PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now))}"
+                val countdown = PaceEngine.formatCountdown(PaceEngine.liveSecondsUntilReset(win, now))
 
                 if (prefs.notifyOnReset && prevWindows[win.id]?.let { RenewalRule.shouldAnnounce(it, win, prov) } == true) {
-                    val label = if (win.id == "7d") "7 dias" else win.id
-                    postOnce("reset", prov, win, CHANNEL_RESET, "${prov.shortName} · $label renovada", "$left disponíveis para uso.")
+                    val label = if (win.id == "7d") res.getString(R.string.notif_window_7d) else win.id
+                    postOnce(
+                        "reset",
+                        prov,
+                        win,
+                        CHANNEL_RESET,
+                        res.getString(R.string.notif_reset_title, prov.shortName, label),
+                        res.getString(R.string.notif_reset_body, left),
+                    )
                 }
                 if (!RenewalRule.shouldWarn(win, prov)) continue
                 when (win.paceStatus) {
                     PaceStatus.EXHAUSTED -> if (prefs.notifyOnCriticalOrExhausted) {
-                        postOnce("exhausted", prov, win, CHANNEL_ALERTS, "${prov.shortName} · Franquia ${win.id} esgotada", "0% restante · $renews.")
+                        postOnce(
+                            "exhausted",
+                            prov,
+                            win,
+                            CHANNEL_ALERTS,
+                            res.getString(R.string.notif_exhausted_title, prov.shortName, win.id),
+                            res.getString(R.string.notif_exhausted_body, countdown),
+                        )
                     }
                     PaceStatus.CRITICAL -> if (prefs.notifyOnCriticalOrExhausted) {
-                        postOnce("critical", prov, win, CHANNEL_ALERTS, "${prov.shortName} · $left restantes (${win.id})", "Limite próximo · $renews.")
+                        postOnce(
+                            "critical",
+                            prov,
+                            win,
+                            CHANNEL_ALERTS,
+                            res.getString(R.string.notif_critical_title, prov.shortName, left, win.id),
+                            res.getString(R.string.notif_critical_body, countdown),
+                        )
                     }
                     PaceStatus.WARN -> if (prefs.notifyOnFastBurn && win.remainingPercent <= 50.0) {
-                        postOnce("fastburn", prov, win, CHANNEL_RESET, "${prov.shortName} · Ritmo acelerado (${win.id})", "$left restantes · $renews.")
+                        postOnce(
+                            "fastburn",
+                            prov,
+                            win,
+                            CHANNEL_RESET,
+                            res.getString(R.string.notif_fastburn_title, prov.shortName, win.id),
+                            res.getString(R.string.notif_fastburn_body, left, countdown),
+                        )
                     }
                     PaceStatus.OK, PaceStatus.UNKNOWN -> Unit
                 }
@@ -119,12 +150,13 @@ object QuotaNotifier {
     fun sendTestNotification(context: Context): Boolean {
         if (!hasPermission(context)) return false
         ensureChannels(context)
+        val res = AppLocale.localizedContext(context)
         post(
             context = context,
             channelId = CHANNEL_RESET,
             notifId = 9001,
-            title = "AI Usage Monitor · Notificações ativas",
-            body = "Você será avisado quando 5h/7d renovarem ou quando chegar ao limite crítico.",
+            title = res.getString(R.string.notif_test_title),
+            body = res.getString(R.string.notif_test_body),
         )
         return true
     }

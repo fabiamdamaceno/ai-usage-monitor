@@ -1,0 +1,20 @@
+<resources>
+    <string name="wear_app_name">AI Usage</string>
+    <string name="comp_codex_5h">Codex · 5h</string>
+    <string name="comp_codex_7d">Codex · 7d</string>
+    <string name="comp_gemini_5h">Gemini · 5h</string>
+    <string name="comp_gemini_7d">Gemini · 7d</string>
+    <string name="comp_claude_5h">Claude · 5h</string>
+    <string name="comp_claude_7d">Claude · 7d</string>
+    <string name="tile_label">Franquias IA</string>
+    <string name="tile_description">Codex, Gemini e Claude: quanto resta, quando renova e o ritmo.</string>
+
+    <string name="wear_sync_idle">Atualizar</string>
+    <string name="wear_sync_running">Atualizando…</string>
+    <string name="wear_sync_failed">Falhou · repetir</string>
+    <string name="wear_empty_title">Sem dados ainda</string>
+    <string name="wear_empty_body">Abra o app AI Usage Monitor no celular</string>
+    <string name="wear_toggle_window">Alternar entre 5h e 7 dias</string>
+    <string name="wear_tile_tap_open">Toque para abrir</string>
+    <string name="comp_no_data">%1$s, sem dados</string>
+</resources>

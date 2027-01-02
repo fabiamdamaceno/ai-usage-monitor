@@ -1,5 +1,6 @@
 package com.aiusagemonitor.shared
 
+import com.aiusagemonitor.shared.domain.AppLanguage
 import com.aiusagemonitor.shared.domain.QuotaText
 import com.aiusagemonitor.shared.model.PaceStatus
 import com.aiusagemonitor.shared.model.ProviderQuotaSnapshot
@@ -42,8 +43,10 @@ class HeadlineWindowTest {
     fun describesAQuotaWithoutRelyingOnColor() {
         val win = QuotaWindow("5h", 300, 90.0, 10.0, 14_340L, 0L, 80.0, -70.0, PaceStatus.CRITICAL)
         val prov = provider(win)
-        assertEquals("Codex, 5 horas, restam 10%, crítico, renova em 3h59m", QuotaText.describe(prov, win, 0L, false))
-        assertEquals("Codex, 5 horas, restam 10%, dado antigo, já renovou", QuotaText.describe(prov, win, 20_000L, true))
+        assertEquals("Codex, 5 hours, 10% left, critical, resets in 3h59m", QuotaText.describe(prov, win, 0L, false, AppLanguage.EN))
+        assertEquals("Codex, 5 hours, 10% left, old data, already reset", QuotaText.describe(prov, win, 20_000L, true, AppLanguage.EN))
+        assertEquals("Codex, 5 horas, restam 10%, crítico, renova em 3h59m", QuotaText.describe(prov, win, 0L, false, AppLanguage.PT))
+        assertEquals("Codex, 5 horas, restam 10%, dado antigo, já renovou", QuotaText.describe(prov, win, 20_000L, true, AppLanguage.PT))
     }
 
     @Test

@@ -33,19 +33,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aiusagemonitor.app.R
 import com.aiusagemonitor.app.notifications.QuotaNotifier
 import com.aiusagemonitor.app.ui.theme.AppPalette
+import com.aiusagemonitor.shared.domain.AppLanguage
 
 @Composable
 fun SettingsScreen(
     initialUrl: String,
     initialToken: String,
     themeMode: String,
+    language: AppLanguage,
     previewEnabled: Boolean,
     notifyReset: Boolean,
     notifyCritical: Boolean,
@@ -55,6 +59,7 @@ fun SettingsScreen(
     palette: AppPalette,
     onSaveAndTest: (String, String) -> Unit,
     onChangeTheme: (String) -> Unit,
+    onChangeLanguage: (AppLanguage) -> Unit,
     onTogglePreview: (Boolean) -> Unit,
     onToggleNotifyReset: (Boolean) -> Unit,
     onToggleNotifyCritical: (Boolean) -> Unit,
@@ -71,7 +76,9 @@ fun SettingsScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasNotifPerm = granted
-        notifFeedback = if (granted) "Permissão concedida · os avisos também chegam ao relógio" else "Permissão negada nas configurações"
+        notifFeedback = context.getString(
+            if (granted) R.string.settings_notif_granted else R.string.settings_notif_denied,
+        )
     }
 
     Column(
@@ -82,7 +89,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = "Ajustes",
+            text = stringResource(R.string.settings_title),
             color = palette.textPrimary,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
@@ -100,28 +107,28 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Conexão com o servidor",
+                    text = stringResource(R.string.settings_server_title),
                     color = palette.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "No computador ou Raspberry Pi, rode \"ai-usage-daemon pair\" e aponte a câmera para o QR code. Os campos abaixo se preenchem sozinhos.",
+                    text = stringResource(R.string.settings_server_hint),
                     color = palette.textSecondary,
                     fontSize = 12.sp,
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Endereço do servidor") },
-                    placeholder = { Text("https://servidor.sua-rede.ts.net") },
+                    label = { Text(stringResource(R.string.settings_server_url_label)) },
+                    placeholder = { Text(stringResource(R.string.settings_server_url_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("Senha de acesso (token)") },
+                    label = { Text(stringResource(R.string.settings_token_label)) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -132,7 +139,7 @@ fun SettingsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = palette.focus, contentColor = palette.bgCanvas),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Salvar e testar", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_save_test), fontWeight = FontWeight.Bold)
                 }
                 if (!connectionMessage.isNullOrBlank()) {
                     Text(
@@ -144,7 +151,7 @@ fun SettingsScreen(
                 }
 
                 Text(
-                    text = "Atualizar widget e relógio a cada",
+                    text = stringResource(R.string.settings_autosync_label),
                     color = palette.textMuted,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
@@ -170,7 +177,7 @@ fun SettingsScreen(
             }
         }
 
-        // Theme selector
+        // Appearance & Language selector
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = palette.bgSurface,
@@ -181,9 +188,13 @@ fun SettingsScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Aparência", color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_appearance_title), color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((code, lbl) in listOf("dark" to "Escuro", "light" to "Claro", "system" to "Sistema")) {
+                    for ((code, lblRes) in listOf(
+                        "dark" to R.string.settings_theme_dark,
+                        "light" to R.string.settings_theme_light,
+                        "system" to R.string.settings_theme_system,
+                    )) {
                         val sel = themeMode == code
                         OutlinedButton(
                             onClick = { onChangeTheme(code) },
@@ -195,18 +206,47 @@ fun SettingsScreen(
                                 contentColor = if (sel) palette.textPrimary else palette.textMuted,
                             ),
                         ) {
-                            Text(lbl, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(lblRes), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
+
+                Text(
+                    text = stringResource(R.string.settings_language_label),
+                    color = palette.textMuted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((opt, lblRes) in listOf(
+                        AppLanguage.EN to R.string.language_en,
+                        AppLanguage.PT to R.string.language_pt,
+                    )) {
+                        val sel = language == opt
+                        OutlinedButton(
+                            onClick = { onChangeLanguage(opt) },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (sel) palette.focus else palette.borderStrong),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (sel) palette.bgRaised else palette.bgCanvas,
+                                contentColor = if (sel) palette.textPrimary else palette.textMuted,
+                            ),
+                        ) {
+                            Text(stringResource(lblRes), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Modo demonstração", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Exibe dados simulados enquanto não houver servidor", color = palette.textMuted, fontSize = 11.sp)
+                        Text(stringResource(R.string.settings_demo_title), color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_demo_subtitle), color = palette.textMuted, fontSize = 11.sp)
                     }
                     Switch(checked = previewEnabled, onCheckedChange = onTogglePreview)
                 }
@@ -225,13 +265,13 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Notificações",
+                    text = stringResource(R.string.settings_notif_title),
                     color = palette.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "No máximo uma de cada tipo por ciclo. Também aparecem no relógio.",
+                    text = stringResource(R.string.settings_notif_hint),
                     color = palette.textMuted,
                     fontSize = 11.sp,
                 )
@@ -243,27 +283,27 @@ fun SettingsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = palette.focus, contentColor = palette.bgCanvas),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Permitir notificações", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.settings_notif_allow), fontWeight = FontWeight.Bold)
                     }
                 }
 
                 NotifSwitchRow(
-                    title = "Franquia renovada (5h e 7d)",
-                    subtitle = "Avisa na hora em que a franquia renovar",
+                    title = stringResource(R.string.settings_notif_reset_title),
+                    subtitle = stringResource(R.string.settings_notif_reset_subtitle),
                     checked = notifyReset,
                     palette = palette,
                     onCheckedChange = onToggleNotifyReset,
                 )
                 NotifSwitchRow(
-                    title = "Crítico (≤15%) e Esgotado (0%)",
-                    subtitle = "Avisa 1× por ciclo antes ou quando acabar",
+                    title = stringResource(R.string.settings_notif_crit_title),
+                    subtitle = stringResource(R.string.settings_notif_crit_subtitle),
                     checked = notifyCritical,
                     palette = palette,
                     onCheckedChange = onToggleNotifyCritical,
                 )
                 NotifSwitchRow(
-                    title = "Ritmo acelerado (opcional)",
-                    subtitle = "Avisa se cair abaixo da linha ideal (≤50%)",
+                    title = stringResource(R.string.settings_notif_fast_title),
+                    subtitle = stringResource(R.string.settings_notif_fast_subtitle),
                     checked = notifyFastBurn,
                     palette = palette,
                     onCheckedChange = onToggleNotifyFastBurn,
@@ -275,13 +315,15 @@ fun SettingsScreen(
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             val ok = QuotaNotifier.sendTestNotification(context)
-                            notifFeedback = if (ok) "Notificação de teste enviada!" else "Ative a permissão de notificações"
+                            notifFeedback = context.getString(
+                                if (ok) R.string.settings_notif_test_sent else R.string.settings_notif_test_need_perm,
+                            )
                         }
                     },
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, palette.borderStrong),
                 ) {
-                    Text("Testar notificação", color = palette.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_notif_test), color = palette.textPrimary, fontWeight = FontWeight.Bold)
                 }
 
                 if (!notifFeedback.isNullOrBlank()) {
@@ -307,15 +349,13 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "Widget parado? Libere a bateria",
+                    text = stringResource(R.string.settings_battery_title),
                     color = palette.warn,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Alguns celulares suspendem apps em segundo plano. Para o widget continuar atualizando:\n" +
-                        "1. Toque abaixo → Bateria → Sem restrições.\n" +
-                        "2. Na Samsung, inclua também o app em Aplicativos nunca suspensos.",
+                    text = stringResource(R.string.settings_battery_body),
                     color = palette.textSecondary,
                     fontSize = 12.sp,
                 )
@@ -329,7 +369,7 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, palette.warn),
                 ) {
-                    Text("Abrir configurações do app", color = palette.warn, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.settings_battery_open), color = palette.warn, fontWeight = FontWeight.Bold)
                 }
             }
         }

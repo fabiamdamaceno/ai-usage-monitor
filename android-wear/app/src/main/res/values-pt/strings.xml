@@ -1,0 +1,134 @@
+<resources>
+    <string name="app_name">AI Usage Monitor</string>
+    <string name="widget_name">AI Usage (Codex, Gemini &amp; Claude)</string>
+    <string name="widget_description">Franquias de IA (5h e 7d) com barras de alto contraste e ritmo relativo ao reset.</string>
+
+    <!-- Bottom navigation -->
+    <string name="tab_home">Início</string>
+    <string name="tab_trend">Tendência</string>
+    <string name="tab_devices">Dispositivos</string>
+    <string name="tab_settings">Ajustes</string>
+
+    <!-- Common -->
+    <string name="action_sync">Sync</string>
+    <string name="provider_all">Todos</string>
+    <string name="language_en">English</string>
+    <string name="language_pt">Português</string>
+
+    <!-- Home -->
+    <string name="home_demo_banner">Modo demonstração (dados simulados) — configure o servidor em Ajustes</string>
+    <string name="home_auth_rejected_title">Acesso recusado</string>
+    <string name="home_connect_title">Conecte ao seu servidor</string>
+    <string name="home_connect_hint">Rode \"ai-usage-daemon pair\" no computador ou Raspberry Pi e aponte a câmera para o QR code, ou preencha em Ajustes.</string>
+    <string name="home_open_settings">Abrir Ajustes</string>
+    <string name="home_try_demo">Ver demo</string>
+    <string name="home_stale_auth">⊘ Acesso recusado. Último dado de %1$s</string>
+    <string name="home_stale_generic">⊘ Sem dados novos. Último de %1$s</string>
+    <string name="home_spent_banner">■ %1$s (%2$s) esgotado · renova em %3$s</string>
+    <string name="home_footer_stale">⊘ Sem dados novos %1$s</string>
+    <string name="home_footer_fresh">Atualizado %1$s · traço = tempo que falta</string>
+
+    <!-- Trend -->
+    <string name="trend_title">Tendência</string>
+    <string name="trend_waiting">Aguardando leituras do servidor para mostrar o gráfico.</string>
+    <string name="trend_chart_title">%1$s · Restante (%2$s)</string>
+    <string name="trend_vs_ideal">%1$s%2$d%% vs ideal</string>
+    <string name="trend_chart_no_data">Sem dados para esta janela</string>
+    <string name="trend_ideal_pace">Ritmo ideal</string>
+    <string name="trend_legend">— Observado   --- Ritmo ideal   ··· Projeção [EST]</string>
+    <string name="trend_recent_pace">Ritmo recente: ~%1$s%%/h [EST]</string>
+    <string name="trend_samples_cycle">Amostras no ciclo: %1$d (projeção após ≥2 leituras)</string>
+    <string name="trend_eta_suffix"> · Esgota em ~%1$s</string>
+    <string name="trend_sustainable">Sustentável 7d: ~%1$s%%/dia</string>
+    <string name="trend_sustainable_none">Sustentável 7d: —</string>
+    <string name="trend_credits_suffix"> · Créditos: %1$s</string>
+
+    <!-- Devices -->
+    <string name="devices_title">Dispositivos</string>
+    <string name="devices_widget_title">Widget na tela inicial</string>
+    <string name="devices_widget_body">Pressione e segure a tela inicial → Widgets → AI Usage Monitor. Ajuste o tamanho como quiser; com 4×2 cabem os três provedores com as barras.</string>
+    <string name="devices_widget_show">Mostrar no widget</string>
+    <string name="devices_providers_title">Provedores</string>
+    <string name="devices_provider_codex">ChatGPT e Codex</string>
+    <string name="devices_provider_gemini">Gemini (Antigravity)</string>
+    <string name="devices_provider_claude">Claude</string>
+    <string name="devices_status_disconnected">Não conectado no servidor</string>
+    <string name="devices_status_stale">Sem leitura recente</string>
+    <string name="devices_status_connected">Conectado</string>
+    <string name="devices_watch_title">Relógio (Wear OS)</string>
+    <string name="devices_watch_body">Com o app instalado no relógio, os dados chegam sozinhos por este celular. No mostrador, toque em Personalizar → Complicações para incluir cada franquia; nos blocos, adicione Franquias IA.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_server_title">Conexão com o servidor</string>
+    <string name="settings_server_hint">No computador ou Raspberry Pi, rode \"ai-usage-daemon pair\" e aponte a câmera para o QR code. Os campos abaixo se preenchem sozinhos.</string>
+    <string name="settings_server_url_label">Endereço do servidor</string>
+    <string name="settings_server_url_placeholder">https://servidor.sua-rede.ts.net</string>
+    <string name="settings_token_label">Senha de acesso (token)</string>
+    <string name="settings_save_test">Salvar e testar</string>
+    <string name="settings_setup_link_hint">Confira o servidor e toque em \"Salvar e testar\".</string>
+    <string name="settings_testing">Testando conexão...</string>
+    <string name="settings_autosync_label">Atualizar widget e relógio a cada</string>
+    <string name="settings_appearance_title">Aparência</string>
+    <string name="settings_theme_dark">Escuro</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_language_label">Idioma</string>
+    <string name="settings_demo_title">Modo demonstração</string>
+    <string name="settings_demo_subtitle">Exibe dados simulados enquanto não houver servidor</string>
+    <string name="settings_notif_title">Notificações</string>
+    <string name="settings_notif_hint">No máximo uma de cada tipo por ciclo. Também aparecem no relógio.</string>
+    <string name="settings_notif_allow">Permitir notificações</string>
+    <string name="settings_notif_granted">Permissão concedida · os avisos também chegam ao relógio</string>
+    <string name="settings_notif_denied">Permissão negada nas configurações</string>
+    <string name="settings_notif_reset_title">Franquia renovada (5h e 7d)</string>
+    <string name="settings_notif_reset_subtitle">Avisa na hora em que a franquia renovar</string>
+    <string name="settings_notif_crit_title" formatted="false">Crítico (≤15%) e Esgotado (0%)</string>
+    <string name="settings_notif_crit_subtitle">Avisa 1× por ciclo antes ou quando acabar</string>
+    <string name="settings_notif_fast_title">Ritmo acelerado (opcional)</string>
+    <string name="settings_notif_fast_subtitle" formatted="false">Avisa se cair abaixo da linha ideal (≤50%)</string>
+    <string name="settings_notif_test">Testar notificação</string>
+    <string name="settings_notif_test_sent">Notificação de teste enviada!</string>
+    <string name="settings_notif_test_need_perm">Ative a permissão de notificações</string>
+    <string name="settings_battery_title">Widget parado? Libere a bateria</string>
+    <string name="settings_battery_body">Alguns celulares suspendem apps em segundo plano. Para o widget continuar atualizando:\n1. Toque abaixo → Bateria → Sem restrições.\n2. Na Samsung, inclua também o app em Aplicativos nunca suspensos.</string>
+    <string name="settings_battery_open">Abrir configurações do app</string>
+
+    <!-- Widget -->
+    <string name="widget_title_short">AI Usage</string>
+    <string name="widget_tap_setup">Toque p/ configurar</string>
+    <string name="widget_already_reset">já renovou</string>
+    <string name="widget_read_stale">⊘ lido %1$s</string>
+    <string name="widget_read_fresh">Lido %1$s</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_reset_name">Renovação de franquia (5h e 7d)</string>
+    <string name="notif_channel_reset_desc">Avisa quando uma janela de 5h ou 7d é renovada.</string>
+    <string name="notif_channel_alerts_name">Limite crítico e esgotado</string>
+    <string name="notif_channel_alerts_desc" formatted="false">Avisa quando uma franquia chega ao nível crítico (≤15%) ou esgota (0%).</string>
+    <string name="notif_window_7d">7 dias</string>
+    <string name="notif_reset_title">%1$s · %2$s renovada</string>
+    <string name="notif_reset_body">%1$s disponíveis para uso.</string>
+    <string name="notif_exhausted_title">%1$s · Franquia %2$s esgotada</string>
+    <string name="notif_exhausted_body">0%% restante · renova em %1$s.</string>
+    <string name="notif_critical_title">%1$s · %2$s restantes (%3$s)</string>
+    <string name="notif_critical_body">Limite próximo · renova em %1$s.</string>
+    <string name="notif_fastburn_title">%1$s · Ritmo acelerado (%2$s)</string>
+    <string name="notif_fastburn_body">%1$s restantes · renova em %2$s.</string>
+    <string name="notif_test_title">AI Usage Monitor · Notificações ativas</string>
+    <string name="notif_test_body">Você será avisado quando 5h/7d renovarem ou quando chegar ao limite crítico.</string>
+
+    <!-- Connection & API errors -->
+    <string name="conn_connected_one">Conectado · 1 provedor</string>
+    <string name="conn_connected_many">Conectado · %1$d provedores</string>
+    <string name="conn_read_failed">Servidor encontrado, mas a leitura falhou: %1$s</string>
+    <string name="err_url_empty">Informe o endereço do servidor</string>
+    <string name="err_url_invalid">Endereço inválido</string>
+    <string name="err_url_https">Use um endereço https://, para a senha não trafegar aberta na rede</string>
+    <string name="err_auth_rejected">Senha de acesso recusada. Rode `ai-usage-daemon pair` no computador e leia o QR code de novo</string>
+    <string name="err_http_status">O servidor respondeu com erro %1$d</string>
+    <string name="err_host_not_found">Endereço não encontrado. O Tailscale está ligado?</string>
+    <string name="err_timeout">O servidor não respondeu. Ele está ligado?</string>
+    <string name="err_io">Não consegui falar com o servidor. Confira a internet, o Tailscale e se o computador está ligado</string>
+    <string name="err_unknown_format">O servidor respondeu em um formato desconhecido. Atualize o app e o serviço</string>
+</resources>

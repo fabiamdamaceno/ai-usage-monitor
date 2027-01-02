@@ -10,10 +10,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
+sealed class ApiErrorKind {
+    data class InvalidUrl(val error: ServerUrlError) : ApiErrorKind()
+    data object AuthRejected : ApiErrorKind()
+    data class HttpStatus(val code: Int) : ApiErrorKind()
+    data object HostNotFound : ApiErrorKind()
+    data object Timeout : ApiErrorKind()
+    data object IoFailure : ApiErrorKind()
+    data object UnknownFormat : ApiErrorKind()
+}
+
 sealed class ApiResult<out T> {
     data class Ok<T>(val data: T) : ApiResult<T>()
-    data class AuthError(val code: Int, val message: String) : ApiResult<Nothing>()
-    data class NetworkError(val message: String) : ApiResult<Nothing>()
+    data class AuthError(
+        val code: Int,
+        val message: String,
+        val kind: ApiErrorKind = ApiErrorKind.AuthRejected,
+    ) : ApiResult<Nothing>()
+    data class NetworkError(
+        val message: String,
+        val kind: ApiErrorKind = ApiErrorKind.IoFailure,
+    ) : ApiResult<Nothing>()
 }
 
 // One instance for the whole process: each Json keeps its own serializer cache
@@ -54,7 +71,12 @@ class DaemonApiClient(
         method: String = "GET",
         parse: (String) -> T,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
-        serverUrlProblem(baseUrl)?.let { return@withContext ApiResult.NetworkError(it) }
+        serverUrlError(baseUrl)?.let { err ->
+            return@withContext ApiResult.NetworkError(
+                message = serverUrlProblem(baseUrl) ?: "Invalid address",
+                kind = ApiErrorKind.InvalidUrl(err),
+            )
+        }
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(normalizeServerUrl(baseUrl) + path).openConnection() as HttpURLConnection).apply {
@@ -70,17 +92,30 @@ class DaemonApiClient(
             }
             when (val code = conn.responseCode) {
                 in 200..299 -> ApiResult.Ok(parse(conn.inputStream.bufferedReader().use { it.readText() }))
-                401, 403 -> ApiResult.AuthError(code, "Senha de acesso recusada. Rode `ai-usage-daemon pair` no computador e leia o QR code de novo")
-                else -> ApiResult.NetworkError("O servidor respondeu com erro $code")
+                401, 403 -> ApiResult.AuthError(
+                    code = code,
+                    message = "Access token rejected. Run `ai-usage-daemon pair` on your PC and scan the QR code again",
+                    kind = ApiErrorKind.AuthRejected,
+                )
+                else -> ApiResult.NetworkError(
+                    message = "Server returned error $code",
+                    kind = ApiErrorKind.HttpStatus(code),
+                )
             }
         } catch (e: UnknownHostException) {
-            ApiResult.NetworkError("Endereço não encontrado. O Tailscale está ligado?")
+            ApiResult.NetworkError("Address not found. Is Tailscale connected?", ApiErrorKind.HostNotFound)
         } catch (e: SocketTimeoutException) {
-            ApiResult.NetworkError("O servidor não respondeu. Ele está ligado?")
+            ApiResult.NetworkError("Server did not respond. Is it turned on?", ApiErrorKind.Timeout)
         } catch (e: IOException) {
-            ApiResult.NetworkError("Não consegui falar com o servidor. Confira a internet, o Tailscale e se o computador está ligado")
+            ApiResult.NetworkError(
+                "Could not reach the server. Check your internet, Tailscale, and that your PC is on",
+                ApiErrorKind.IoFailure,
+            )
         } catch (e: Exception) {
-            ApiResult.NetworkError("O servidor respondeu em um formato desconhecido. Atualize o app e o serviço")
+            ApiResult.NetworkError(
+                "Server returned an unknown format. Update the app and the service",
+                ApiErrorKind.UnknownFormat,
+            )
         } finally {
             conn?.disconnect()
         }
