@@ -26,6 +26,210 @@ const COLORS = {
   white: [1.0, 1.0, 1.0]
 };
 
+// All user-facing texts for the applet. English is the default; existing pre-i18n installs keep Portuguese.
+const STRINGS = {
+  en: {
+    statusWords: { warn: "caution", critical: "critical", exhausted: "exhausted" },
+    stateWords: {
+      stale: "Old data",
+      offline: "No reading",
+      auth_expired: "Sign in needed",
+      unconfigured: "No data"
+    },
+    legend: "% = left · marker = time left",
+    menuSync: "Refresh now (Sync)",
+    menuOpenWindow: "Open in separate window",
+    syncFailed: "⊘ Sync failed · is the service running?",
+    syncing: "Syncing…",
+    sync: "Sync",
+    pinWindow: "Pop out ↗",
+    windowNotInstalled: "Window not installed. Run scripts/install.sh in the project folder.",
+    tabs: { agora: "Now", tendencia: "Trend", sistema: "System" },
+    waitingService: "Waiting for service…",
+    waitingData: "○ Waiting for service data…",
+    noDataTooltip: "Service has not sent data yet",
+    noDataDoctor: "Service has not sent data yet. Run: ~/.local/bin/ai-usage-daemon doctor",
+    noNewData: "No new data",
+    loginNeeded: "Sign in needed",
+    noData: "No data",
+    serviceStoppedHint: "The service stopped updating. In a terminal: ~/.local/bin/ai-usage-daemon doctor",
+    resetsIn: (cd) => `Resets in ${cd}`,
+    alreadyReset: "Already reset",
+    resetting: "Resetting…",
+    updated: (age) => `Updated ${age}`,
+    readAgo: (age) => `⊘ read ${age}`,
+    staleBanner: (what, age) => `⊘ ${what}. Last reading ${age}`,
+    spentBanner: (name, wid, cd) => `■ ${name} (${wid}) exhausted · resets in ${cd}`,
+    notifyReset: (name, lbl, pct) => `${name} · ${lbl} reset (${pct}%)`,
+    window7d: "7-day",
+    notifyExhausted: (name, wid, cd) => `${name} (${wid}) exhausted · resets in ${cd}`,
+    notifyCritical: (name, wid, pct, cd) => `${name} (${wid}) at ${pct}% · resets in ${cd}`,
+    noWindowData: "No data for this window",
+    idealPace: "Ideal pace",
+    chartTitle: (name, wid) => `${name} · Left (${wid})`,
+    vsIdeal: (sign, delta) => `${sign}${delta}% vs ideal`,
+    legObserved: "— Observed",
+    legIdeal: "--- Ideal pace",
+    legProjection: "··· Projection [EST]",
+    recentPace: (rate) => `Recent pace: ~${rate}%/h [EST]`,
+    samplesInCycle: (n) => `Samples in cycle: ${n} (projection after ≥2 readings)`,
+    runsOutIn: (cd) => ` · Runs out in ~${cd}`,
+    sustainable7d: (val) => `7d sustainable: ~${val}%/day`,
+    sustainable7dNone: "7d sustainable: —",
+    credits: (val) => ` · Credits: ${val}`,
+    sysDensity: "Panel density",
+    sysProviders: "Providers in panel",
+    sysAll: "All",
+    sysLanguage: "Language",
+    sysService: "Collection service",
+    sysConnected: (list) => `Connected: ${list}`,
+    sysNone: "none",
+    sysRunning: "Running",
+    sysLastRead: (st, age) => `${st} · last reading ${age}`
+  },
+  pt: {
+    statusWords: { warn: "atenção", critical: "crítico", exhausted: "esgotado" },
+    stateWords: {
+      stale: "Desatualizado",
+      offline: "Sem leitura",
+      auth_expired: "Falta login",
+      unconfigured: "Sem dados"
+    },
+    legend: "% = o que resta · traço = tempo que falta",
+    menuSync: "Atualizar agora (Sync)",
+    menuOpenWindow: "Abrir em janela separada",
+    syncFailed: "⊘ Sync falhou · o serviço está rodando?",
+    syncing: "Lendo…",
+    sync: "Sync",
+    pinWindow: "Fixar ↗",
+    windowNotInstalled: "Janela não instalada. Rode scripts/install.sh no projeto.",
+    tabs: { agora: "Agora", tendencia: "Tendência", sistema: "Sistema" },
+    waitingService: "Aguardando o serviço…",
+    waitingData: "○ Aguardando dados do serviço…",
+    noDataTooltip: "O serviço ainda não enviou dados",
+    noDataDoctor: "O serviço ainda não enviou dados. Veja: ~/.local/bin/ai-usage-daemon doctor",
+    noNewData: "Sem dados novos",
+    loginNeeded: "Falta login",
+    noData: "Sem dados",
+    serviceStoppedHint: "O serviço parou de atualizar. No terminal: ~/.local/bin/ai-usage-daemon doctor",
+    resetsIn: (cd) => `Renova em ${cd}`,
+    alreadyReset: "Já renovou",
+    resetting: "Renovando…",
+    updated: (age) => `Atualizado ${age}`,
+    readAgo: (age) => `⊘ lido ${age}`,
+    staleBanner: (what, age) => `⊘ ${what}. Último de ${age}`,
+    spentBanner: (name, wid, cd) => `■ ${name} (${wid}) esgotado · renova em ${cd}`,
+    notifyReset: (name, lbl, pct) => `${name} · ${lbl} renovada (${pct}%)`,
+    window7d: "7 dias",
+    notifyExhausted: (name, wid, cd) => `${name} (${wid}) esgotada · renova em ${cd}`,
+    notifyCritical: (name, wid, pct, cd) => `${name} (${wid}) em ${pct}% · renova em ${cd}`,
+    noWindowData: "Sem dados para esta janela",
+    idealPace: "Ritmo ideal",
+    chartTitle: (name, wid) => `${name} · Restante (${wid})`,
+    vsIdeal: (sign, delta) => `${sign}${delta}% vs ideal`,
+    legObserved: "— Observado",
+    legIdeal: "--- Ritmo ideal",
+    legProjection: "··· Projeção [EST]",
+    recentPace: (rate) => `Ritmo recente: ~${rate}%/h [EST]`,
+    samplesInCycle: (n) => `Amostras no ciclo: ${n} (projeção após ≥2 leituras)`,
+    runsOutIn: (cd) => ` · Esgota em ~${cd}`,
+    sustainable7d: (val) => `Sustentável 7d: ~${val}%/dia`,
+    sustainable7dNone: "Sustentável 7d: —",
+    credits: (val) => ` · Créditos: ${val}`,
+    sysDensity: "Densidade na barra",
+    sysProviders: "Provedores na Barra",
+    sysAll: "Todos",
+    sysLanguage: "Idioma",
+    sysService: "Serviço de coleta",
+    sysConnected: (list) => `Conectados: ${list}`,
+    sysNone: "nenhum",
+    sysRunning: "Funcionando",
+    sysLastRead: (st, age) => `${st} · última leitura ${age}`
+  }
+};
+
+// A provider read this long before the others has failed since then, even if it is not old yet
+const LAGGING_SECS = 120;
+
+function normalizeLang(raw) {
+  if (!raw) return null;
+  const v = String(raw).trim().toLowerCase();
+  if (v === "pt" || v === "pt-br" || v === "pt_br" || v === "pt-pt" || v === "pt_pt" || v === "portuguese") {
+    return "pt";
+  }
+  if (v === "en" || v === "en-us" || v === "en_us" || v === "en-gb" || v === "en_gb" || v === "english") {
+    return "en";
+  }
+  return null;
+}
+
+function parseEnvLang(text) {
+  if (!text) return null;
+  let found = null;
+  for (const rawLine of String(text).split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    const eq = line.indexOf("=");
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim();
+    if (key !== "AI_USAGE_LANG") continue;
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    const parsed = normalizeLang(val);
+    if (parsed) found = parsed;
+  }
+  return found;
+}
+
+function upsertEnvLang(existingText, lang) {
+  const lines = existingText ? String(existingText).replace(/\r\n/g, "\n").split("\n") : [];
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  let replaced = false;
+  const out = lines.map((line) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("#") && !trimmed.startsWith(";")) {
+      const eq = trimmed.indexOf("=");
+      if (eq > 0 && trimmed.slice(0, eq).trim() === "AI_USAGE_LANG") {
+        replaced = true;
+        return `AI_USAGE_LANG=${lang}`;
+      }
+    }
+    return line;
+  });
+  if (!replaced) out.push(`AI_USAGE_LANG=${lang}`);
+  return `${out.join("\n")}\n`;
+}
+
+function resolvePcLang({ settingLang, envLang, localEnvText, daemonEnvText, hasLegacyFiles }) {
+  return (
+    normalizeLang(settingLang) ||
+    parseEnvLang(localEnvText) ||
+    parseEnvLang(daemonEnvText) ||
+    normalizeLang(envLang) ||
+    (hasLegacyFiles ? "pt" : "en")
+  );
+}
+
+function readTextFileSafe(path) {
+  try {
+    if (typeof GLib.file_test !== "function" || !GLib.file_test(path, GLib.FileTest.EXISTS)) return null;
+    const [ok, bytes] = GLib.file_get_contents(path);
+    return ok ? ByteArray.toString(bytes) : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+function fileExistsSafe(path) {
+  try {
+    return typeof GLib.file_test === "function" && GLib.file_test(path, GLib.FileTest.EXISTS);
+  } catch (_e) {
+    return false;
+  }
+}
+
 function fmtCountdown(secs) {
   if (secs === null || secs === undefined || secs <= 0) return "0m";
   const d = Math.floor(secs / 86400);
@@ -36,19 +240,38 @@ function fmtCountdown(secs) {
   return `${Math.max(1, m)}m`;
 }
 
-function fmtAge(secs) {
-  if (secs < 60) return `há ${Math.max(0, Math.floor(secs))}s`;
-  const m = Math.floor(secs / 60);
-  if (m < 60) return `há ${m}m`;
+function fmtAge(secs, lang = "en") {
+  const s = Math.max(0, Math.floor(secs));
+  if (lang === "pt") {
+    if (s < 60) return `há ${s}s`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `há ${m}m`;
+    const h = Math.floor(m / 60);
+    return `há ${h}h${m % 60}m`;
+  }
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
-  return `há ${h}h${m % 60}m`;
+  return `${h}h${m % 60}m ago`;
 }
 
-function fmtResetClock(epoch) {
+function fmtDecimal(val, lang = "en") {
+  const text = String(val);
+  return lang === "pt" ? text.replace(".", ",") : text;
+}
+
+function fmtFixed(val, digits, lang = "en") {
+  const text = Number(val).toFixed(digits);
+  return lang === "pt" ? text.replace(".", ",") : text;
+}
+
+function fmtResetClock(epoch, lang = "en") {
   if (!epoch) return "—";
   const dt = GLib.DateTime.new_from_unix_local(epoch);
   if (!dt) return "—";
-  return dt.format("%H:%M");
+  if (lang === "pt") return dt.format("%H:%M");
+  return dt.format("%I:%M %p").replace(/^0/, "");
 }
 
 function statusKey(status, stale) {
@@ -58,25 +281,14 @@ function statusKey(status, stale) {
   return "ok";
 }
 
-// Words for what would otherwise be told only by color
-const STATUS_WORDS = { warn: "atenção", critical: "crítico", exhausted: "esgotado" };
-const STATE_WORDS = {
-  stale: "Desatualizado",
-  offline: "Sem leitura",
-  auth_expired: "Falta login",
-  unconfigured: "Sem dados"
-};
-// A provider read this long before the others has failed since then, even if it is not old yet
-const LAGGING_SECS = 120;
-const LEGEND = "% = o que resta · traço = tempo que falta";
-
-function statusWord(status, stale) {
-  return stale ? null : STATUS_WORDS[status] || null;
+function statusWord(status, stale, lang = "en") {
+  return stale ? null : (STRINGS[lang] || STRINGS.en).statusWords[status] || null;
 }
 
-function fmtRenewal(win, stale) {
-  if (!win.resetPassed) return `Renova em ${fmtCountdown(win.liveSecsLeft)}`;
-  return stale ? "Já renovou" : "Renovando…";
+function fmtRenewal(win, stale, lang = "en") {
+  const t = STRINGS[lang] || STRINGS.en;
+  if (!win.resetPassed) return t.resetsIn(fmtCountdown(win.liveSecsLeft));
+  return stale ? t.alreadyReset : t.resetting;
 }
 
 // The most serious state among the quotas, so the icon never looks fine while one is running out
@@ -206,7 +418,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.metadata = metadata;
     this.setAllowedLayout(Applet.AllowedLayout.BOTH);
 
+    this._ignoreLangSetting = false;
+    this._syncing = false;
     this.settings = new Settings.AppletSettings(this, metadata.uuid, instanceId);
+    this.settings.bind("language", "language", () => this._onLanguageSettingChanged());
     this.settings.bind("density", "density", () => this._renderAll());
     this.settings.bind("panel-providers", "panelProviders", () => this._renderAll());
     this.settings.bind("show-credits", "showCredits", () => this._renderAll());
@@ -232,6 +447,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this._buildPopoverShell();
     this._setupContextMenu();
     this._setupFileMonitor();
+    this._setupConfigMonitor();
 
     this._tickId = Mainloop.timeout_add_seconds(30, () => {
       this._renderAll();
@@ -239,6 +455,118 @@ class AiUsageMonitorApplet extends Applet.Applet {
     });
 
     this._loadStateAsync();
+  }
+
+  _configDir() {
+    if (typeof GLib.get_home_dir !== "function") return null;
+    return `${GLib.get_home_dir()}/.config/ai-usage-monitor`;
+  }
+
+  _lang() {
+    const dir = this._configDir();
+    const localText = dir ? readTextFileSafe(`${dir}/daemon.local.env`) : null;
+    const daemonText = dir ? readTextFileSafe(`${dir}/daemon.env`) : null;
+    const hasLegacyFiles = dir
+      ? (fileExistsSafe(`${dir}/daemon.env`) || fileExistsSafe(`${dir}/api.token`))
+      : false;
+    const envLang = typeof GLib.getenv === "function" ? GLib.getenv("AI_USAGE_LANG") : null;
+    return resolvePcLang({
+      settingLang: this.language === "auto" ? null : this.language,
+      envLang,
+      localEnvText: localText,
+      daemonEnvText: daemonText,
+      hasLegacyFiles
+    });
+  }
+
+  _t() {
+    return STRINGS[this._lang()] || STRINGS.en;
+  }
+
+  _writePcLanguage(lang) {
+    const dir = this._configDir();
+    if (!dir) return;
+    try {
+      const localPath = `${dir}/daemon.local.env`;
+      const existing = readTextFileSafe(localPath) || "";
+      if (parseEnvLang(existing) === lang) return;
+      if (typeof GLib.mkdir_with_parents === "function") GLib.mkdir_with_parents(dir, 0o700);
+      if (typeof GLib.file_set_contents === "function") {
+        GLib.file_set_contents(localPath, upsertEnvLang(existing, lang));
+      }
+    } catch (e) {
+      global.logWarning(`[ai-usage-monitor] Failed writing daemon.local.env: ${e}`);
+    }
+  }
+
+  _onLanguageSettingChanged() {
+    if (this._ignoreLangSetting) return;
+    const chosen = normalizeLang(this.language);
+    if (chosen) this._writePcLanguage(chosen);
+    this._applyLanguage();
+  }
+
+  _setLanguage(lang) {
+    const chosen = normalizeLang(lang);
+    if (!chosen) return;
+    this._writePcLanguage(chosen);
+    this._ignoreLangSetting = true;
+    try {
+      if (this.settings) this.settings.setValue("language", chosen);
+      else this.language = chosen;
+    } finally {
+      this._ignoreLangSetting = false;
+    }
+    this._applyLanguage();
+  }
+
+  _applyLanguage() {
+    const t = this._t();
+    if (this.pinBtn) this.pinBtn.label = t.pinWindow;
+    if (this.syncBtn) this.syncBtn.label = this._syncing ? t.syncing : t.sync;
+    if (this.tabButtons) {
+      for (const [id, btn] of Object.entries(this.tabButtons)) {
+        btn.label = t.tabs[id];
+      }
+    }
+    if (this.syncMenuItem && this.syncMenuItem.label) this.syncMenuItem.label.text = t.menuSync;
+    if (this.pinMenuItem && this.pinMenuItem.label) this.pinMenuItem.label.text = t.menuOpenWindow;
+    this._renderAll();
+  }
+
+  _setupConfigMonitor() {
+    const dir = this._configDir();
+    if (!dir) return;
+    try {
+      this._cfgDirFile = Gio.File.new_for_path(dir);
+      if (this._cfgDirFile.query_exists(null)) {
+        this._cfgMonitor = this._cfgDirFile.monitor_directory(Gio.FileMonitorFlags.NONE, null);
+        this._cfgMonitorSig = this._cfgMonitor.connect("changed", (_mon, file, _o, evType) => {
+          const name = file && file.get_basename ? file.get_basename() : "";
+          if (name !== "daemon.local.env" && name !== "daemon.env") return;
+          if (
+            evType === Gio.FileMonitorEvent.CHANGED ||
+            evType === Gio.FileMonitorEvent.CREATED ||
+            evType === Gio.FileMonitorEvent.CHANGES_DONE_HINT ||
+            evType === Gio.FileMonitorEvent.MOVED_IN
+          ) {
+            const fileLang = parseEnvLang(readTextFileSafe(`${dir}/daemon.local.env`)) ||
+              parseEnvLang(readTextFileSafe(`${dir}/daemon.env`));
+            if (fileLang && this.language !== "auto" && this.language !== fileLang) {
+              this._ignoreLangSetting = true;
+              try {
+                this.settings.setValue("language", fileLang);
+              } finally {
+                this._ignoreLangSetting = false;
+              }
+            }
+            this._applyLanguage();
+          }
+        });
+      }
+    } catch (e) {
+      global.logWarning(`[ai-usage-monitor] Config monitor error: ${e}`);
+    }
   }
 
   _getStateFilePath() {
@@ -291,13 +619,14 @@ class AiUsageMonitorApplet extends Applet.Applet {
   }
 
   _setupContextMenu() {
-    const syncItem = new PopupMenu.PopupMenuItem("Atualizar agora (Sync)");
-    syncItem.connect("activate", () => this._triggerDaemonRefresh());
-    this._applet_context_menu.addMenuItem(syncItem);
+    const t = this._t();
+    this.syncMenuItem = new PopupMenu.PopupMenuItem(t.menuSync);
+    this.syncMenuItem.connect("activate", () => this._triggerDaemonRefresh());
+    this._applet_context_menu.addMenuItem(this.syncMenuItem);
 
-    const pinItem = new PopupMenu.PopupMenuItem("Abrir em janela separada");
-    pinItem.connect("activate", () => this._openDetachedWindow());
-    this._applet_context_menu.addMenuItem(pinItem);
+    this.pinMenuItem = new PopupMenu.PopupMenuItem(t.menuOpenWindow);
+    this.pinMenuItem.connect("activate", () => this._openDetachedWindow());
+    this._applet_context_menu.addMenuItem(this.pinMenuItem);
   }
 
   _triggerDaemonRefresh() {
@@ -315,7 +644,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
         let ok = false;
         try { ok = p.wait_check_finish(res); } catch (_e) {}
         this._setSyncing(false);
-        if (!ok) this.footLeft.text = "⊘ Sync falhou · o serviço está rodando?";
+        if (!ok) this.footLeft.text = this._t().syncFailed;
       });
     } catch (e) {
       this._setSyncing(false);
@@ -324,7 +653,9 @@ class AiUsageMonitorApplet extends Applet.Applet {
   }
 
   _setSyncing(active) {
-    this.syncBtn.label = active ? "Lendo…" : "Sync";
+    this._syncing = active;
+    const t = this._t();
+    this.syncBtn.label = active ? t.syncing : t.sync;
     this.syncBtn.reactive = !active;
   }
 
@@ -334,11 +665,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
     if (GLib.file_test(installed, GLib.FileTest.EXISTS)) {
       Util.spawn_async([installed]);
     } else {
-      Main.notify("AI Usage Monitor", "Janela não instalada. Rode scripts/install.sh no projeto.");
+      Main.notify("AI Usage Monitor", this._t().windowNotInstalled);
     }
   }
 
   _buildPopoverShell() {
+    const t = this._t();
     const section = new PopupMenu.PopupMenuSection();
     this.popRoot = new St.BoxLayout({ vertical: true, style_class: "aiu-popover" });
 
@@ -346,12 +678,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
     const hdr = new St.BoxLayout({ vertical: false });
     this.hdrTitle = new St.Label({ text: "AI Usage Monitor", style_class: "aiu-header-title", x_expand: true, y_align: Clutter.ActorAlign.CENTER });
     const hRight = new St.BoxLayout({ vertical: false, style: "spacing: 6px;", y_align: Clutter.ActorAlign.CENTER });
-    this.syncBtn = new St.Button({ label: "Sync", style_class: "aiu-btn", reactive: true, can_focus: true });
+    this.syncBtn = new St.Button({ label: t.sync, style_class: "aiu-btn", reactive: true, can_focus: true });
     this.syncBtn.connect("clicked", () => this._triggerDaemonRefresh());
-    const pinBtn = new St.Button({ label: "Fixar ↗", style_class: "aiu-btn-accent", reactive: true, can_focus: true });
-    pinBtn.connect("clicked", () => this._openDetachedWindow());
+    this.pinBtn = new St.Button({ label: t.pinWindow, style_class: "aiu-btn-accent", reactive: true, can_focus: true });
+    this.pinBtn.connect("clicked", () => this._openDetachedWindow());
     hRight.add_child(this.syncBtn);
-    hRight.add_child(pinBtn);
+    hRight.add_child(this.pinBtn);
 
     hdr.add_child(this.hdrTitle);
     hdr.add_child(hRight);
@@ -360,13 +692,9 @@ class AiUsageMonitorApplet extends Applet.Applet {
     // Tabs
     const tabsBox = new St.BoxLayout({ vertical: false, style_class: "aiu-tabs" });
     this.tabButtons = {};
-    for (const [id, label] of [
-      ["agora", "Agora"],
-      ["tendencia", "Tendência"],
-      ["sistema", "Sistema"]
-    ]) {
+    for (const id of ["agora", "tendencia", "sistema"]) {
       const btn = new St.Button({
-        label,
+        label: t.tabs[id],
         style_class: id === this.activeTab ? "aiu-tab-active" : "aiu-tab",
         x_expand: true,
         reactive: true,
@@ -386,8 +714,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.popRoot.add_child(this.bodyBox);
 
     const foot = new St.BoxLayout({ vertical: false, style_class: "aiu-footer" });
-    this.footLeft = new St.Label({ text: "Aguardando o serviço…", style_class: "aiu-muted", x_expand: true });
-    this.footRight = new St.Label({ text: LEGEND, style_class: "aiu-muted" });
+    this.footLeft = new St.Label({ text: t.waitingService, style_class: "aiu-muted", x_expand: true });
+    this.footRight = new St.Label({ text: t.legend, style_class: "aiu-muted" });
     foot.add_child(this.footLeft);
     foot.add_child(this.footRight);
     this.popRoot.add_child(foot);
@@ -456,6 +784,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     if (!this.notifyCritical) return;
     const v = this._computeEffectiveView();
     if (v.stale) return;
+    const t = this._t();
     for (const p of v.providers) {
       if (p.stale) continue;
       for (const w of p.windows) {
@@ -470,8 +799,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
           // Same rule as RenewalRule.kt: a renewed 5h cannot be used while the week is spent
           if ((movedCycle || jumpedUp) && (w.id === "7d" || !p.weekSpent)) {
             if (this._claimAlert(`${winKey}:reset`, w.resetsAt)) {
-              const lbl = w.id === "7d" ? "7 dias" : w.id;
-              Main.notify("AI Usage Monitor", `${p.shortName} · ${lbl} renovada (${Math.round(w.remainingPercent)}%)`);
+              const lbl = w.id === "7d" ? t.window7d : w.id;
+              Main.notify("AI Usage Monitor", t.notifyReset(p.shortName, lbl, Math.round(w.remainingPercent)));
             }
           }
         }
@@ -482,9 +811,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
         const worthTelling = w.id === "7d" || !p.weekSpent;
         if (worthTelling && (w.paceStatus === "critical" || w.paceStatus === "exhausted")) {
           if (this._claimAlert(`${winKey}:${w.paceStatus}`, w.resetsAt)) {
+            const cd = fmtCountdown(w.liveSecsLeft);
             const msg = w.paceStatus === "exhausted"
-              ? `${p.shortName} (${w.id}) esgotada · renova em ${fmtCountdown(w.liveSecsLeft)}`
-              : `${p.shortName} (${w.id}) em ${Math.round(w.remainingPercent)}% · renova em ${fmtCountdown(w.liveSecsLeft)}`;
+              ? t.notifyExhausted(p.shortName, w.id, cd)
+              : t.notifyCritical(p.shortName, w.id, Math.round(w.remainingPercent), cd);
             Main.notify("AI Usage Monitor", msg);
           }
         }
@@ -505,11 +835,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.panelBox.destroy_all_children();
     const dens = this.density || "M3-Dual";
     const filter = this.panelProviders || "all";
+    const t = this._t();
 
     if (v.providers.length === 0) {
       this.panelBox.add_child(makeIconActor("unknown", 15, COLORS.stale));
       this.panelBox.add_child(new St.Label({
-        text: v.state === "auth_expired" ? "Falta login" : "Sem dados",
+        text: v.state === "auth_expired" ? t.loginNeeded : t.noData,
         style_class: "aiu-panel-text-stale",
         y_align: Clutter.ActorAlign.CENTER
       }));
@@ -598,21 +929,23 @@ class AiUsageMonitorApplet extends Applet.Applet {
   }
 
   _renderTooltip(v) {
+    const lang = this._lang();
+    const t = this._t();
     if (v.providers.length === 0) {
-      this.set_applet_tooltip(`<b>AI Usage Monitor</b>\n${GLib.markup_escape_text(v.errorMessage || "O serviço ainda não enviou dados", -1)}`, true);
+      this.set_applet_tooltip(`<b>AI Usage Monitor</b>\n${GLib.markup_escape_text(v.errorMessage || t.noDataTooltip, -1)}`, true);
       return;
     }
     const lines = [];
     for (const p of v.providers) {
-      lines.push(`<b>${GLib.markup_escape_text(p.shortName, -1)}</b>${p.ownAgeSecs !== null ? ` ⊘ lido ${fmtAge(p.ownAgeSecs)}` : ""}`);
+      lines.push(`<b>${GLib.markup_escape_text(p.shortName, -1)}</b>${p.ownAgeSecs !== null ? ` ${t.readAgo(fmtAge(p.ownAgeSecs, lang))}` : ""}`);
       for (const w of p.windows) {
-        const clock = w.id === "5h" ? ` (${fmtResetClock(w.resetsAt)})` : "";
-        const word = statusWord(w.paceStatus, p.stale);
-        lines.push(`<tt>  ${w.id}: ${Math.round(w.remainingPercent)}%${word ? ` ${word}` : ""} · ${fmtRenewal(w, p.stale).toLowerCase()}${clock}</tt>`);
+        const clock = w.id === "5h" ? ` (${fmtResetClock(w.resetsAt, lang)})` : "";
+        const word = statusWord(w.paceStatus, p.stale, lang);
+        lines.push(`<tt>  ${w.id}: ${Math.round(w.remainingPercent)}%${word ? ` ${word}` : ""} · ${fmtRenewal(w, p.stale, lang).toLowerCase()}${clock}</tt>`);
       }
     }
     if (v.errorMessage) lines.push(`⊘ ${GLib.markup_escape_text(v.errorMessage, -1)}`);
-    lines.push(`<tt>${v.stale ? `⊘ ${STATE_WORDS[v.state]} · ` : ""}${fmtAge(v.ageSecs)}</tt>`);
+    lines.push(`<tt>${v.stale ? `⊘ ${t.stateWords[v.state]} · ` : ""}${fmtAge(v.ageSecs, lang)}</tt>`);
     this.set_applet_tooltip(lines.join("\n"), true);
   }
 
@@ -670,6 +1003,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     const cr = area.get_context();
     const [w, h] = area.get_surface_size();
     const now = Math.floor(Date.now() / 1000);
+    const t = this._t();
 
     // Card plot background
     roundRect(cr, 0.5, 0.5, w - 1, h - 1, 8);
@@ -729,7 +1063,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     if (!win) {
       cr.setSourceRGB(0.561, 0.612, 0.682);
       cr.moveTo(x0 + 12, y0 + plotH / 2);
-      cr.showText("Sem dados para esta janela");
+      cr.showText(t.noWindowData);
       cr.$dispose();
       return;
     }
@@ -749,11 +1083,11 @@ class AiUsageMonitorApplet extends Applet.Applet {
     cr.stroke();
     cr.restore();
 
-    // Label "Ritmo ideal" near right half of diagonal
+    // Label "Ideal pace" near right half of diagonal
     cr.setFontSize(9);
     cr.setSourceRGB(0.58, 0.64, 0.72);
     cr.moveTo(x0 + plotW * 0.66, toY(42));
-    cr.showText("Ritmo ideal");
+    cr.showText(t.idealPace);
 
     // Vertical guide at "Now"
     const nowX = toX(now);
@@ -888,6 +1222,8 @@ class AiUsageMonitorApplet extends Applet.Applet {
   }
 
   _makeProviderCard(p, stale) {
+    const lang = this._lang();
+    const t = this._t();
     const card = new St.BoxLayout({ vertical: true, style_class: "aiu-provider-block" });
 
     // Compact provider header with geometric SVG icon
@@ -895,7 +1231,7 @@ class AiUsageMonitorApplet extends Applet.Applet {
     ph.add_child(makeIconActor(p.iconKind, 18, iconColor(p)));
     ph.add_child(new St.Label({ text: p.shortName, style_class: "aiu-provider-name", x_expand: true, y_align: Clutter.ActorAlign.CENTER }));
     if (p.ownAgeSecs !== null) {
-      ph.add_child(new St.Label({ text: `⊘ lido ${fmtAge(p.ownAgeSecs)}`, style_class: "aiu-muted", y_align: Clutter.ActorAlign.CENTER }));
+      ph.add_child(new St.Label({ text: t.readAgo(fmtAge(p.ownAgeSecs, lang)), style_class: "aiu-muted", y_align: Clutter.ActorAlign.CENTER }));
     }
     card.add_child(ph);
 
@@ -908,12 +1244,12 @@ class AiUsageMonitorApplet extends Applet.Applet {
       const wst = statusKey(win.paceStatus, stale);
       const pctText = `${Math.round(win.remainingPercent)}%`;
       left.add_child(new St.Label({ text: pctText, style_class: `aiu-kpi-big aiu-kpi-${wst}` }));
-      const word = statusWord(win.paceStatus, stale);
+      const word = statusWord(win.paceStatus, stale, lang);
       if (word) {
         left.add_child(new St.Label({ text: word, style_class: `aiu-status-word aiu-kpi-${wst}`, y_align: Clutter.ActorAlign.CENTER }));
       }
 
-      const rstTxt = fmtRenewal(win, stale);
+      const rstTxt = fmtRenewal(win, stale, lang);
       top.add_child(left);
       top.add_child(new St.Label({ text: rstTxt, style_class: "aiu-gauge-reset", y_align: Clutter.ActorAlign.CENTER }));
       wb.add_child(top);
@@ -929,12 +1265,14 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
   _renderPopoverBody(viewOpt) {
     const v = viewOpt || this._computeEffectiveView();
+    const lang = this._lang();
+    const t = this._t();
     this.bodyBox.destroy_all_children();
 
     this.footLeft.text = v.stale
-      ? `⊘ ${STATE_WORDS[v.state]}${v.ageSecs ? ` · ${fmtAge(v.ageSecs)}` : ""}`
-      : `Atualizado ${fmtAge(v.ageSecs)}`;
-    this.footRight.text = this.activeTab === "agora" ? LEGEND : "";
+      ? `⊘ ${t.stateWords[v.state]}${v.ageSecs ? ` · ${fmtAge(v.ageSecs, lang)}` : ""}`
+      : t.updated(fmtAge(v.ageSecs, lang));
+    this.footRight.text = this.activeTab === "agora" ? t.legend : "";
 
     if (this.activeTab === "agora") this._renderTabAgora(v);
     else if (this.activeTab === "tendencia") this._renderTabTendencia(v);
@@ -949,22 +1287,24 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
   // Main view: one card per connected provider
   _renderTabAgora(v) {
+    const lang = this._lang();
+    const t = this._t();
     if (v.providers.length === 0) {
-      this._addBanner(`○ ${v.errorMessage || "O serviço ainda não enviou dados. Veja: ~/.local/bin/ai-usage-daemon doctor"}`, "aiu-banner-stale");
+      this._addBanner(`○ ${v.errorMessage || t.noDataDoctor}`, "aiu-banner-stale");
       return;
     }
 
     if (v.stale) {
-      const what = v.state === "auth_expired" ? "Falta login" : "Sem dados novos";
+      const what = v.state === "auth_expired" ? t.loginNeeded : t.noNewData;
       // "stale" means the service itself went quiet; its own failures come with a reason
-      const hint = v.state === "stale" ? "O serviço parou de atualizar. No terminal: ~/.local/bin/ai-usage-daemon doctor" : null;
-      const why = [v.errorMessage, hint].filter(Boolean).map((t) => `\n${t}`).join("");
-      this._addBanner(`⊘ ${what}. Último de ${fmtAge(v.ageSecs)}${why}`, "aiu-banner-stale");
+      const hint = v.state === "stale" ? t.serviceStoppedHint : null;
+      const why = [v.errorMessage, hint].filter(Boolean).map((txt) => `\n${txt}`).join("");
+      this._addBanner(`${t.staleBanner(what, fmtAge(v.ageSecs, lang))}${why}`, "aiu-banner-stale");
     } else {
       const spent = v.providers.filter((p) => !p.stale && p.binding && p.binding.paceStatus === "exhausted");
       if (spent.length > 0) {
         this._addBanner(
-          spent.map((p) => `■ ${p.shortName} (${p.binding.id}) esgotado · renova em ${fmtCountdown(p.binding.liveSecsLeft)}`).join("\n"),
+          spent.map((p) => t.spentBanner(p.shortName, p.binding.id, fmtCountdown(p.binding.liveSecsLeft))).join("\n"),
           "aiu-banner-crit"
         );
       }
@@ -978,8 +1318,10 @@ class AiUsageMonitorApplet extends Applet.Applet {
   }
 
   _renderTabTendencia(v) {
+    const lang = this._lang();
+    const t = this._t();
     if (v.providers.length === 0) {
-      this.bodyBox.add_child(new St.Label({ text: "○ Aguardando dados do serviço…", style_class: "aiu-banner-stale" }));
+      this.bodyBox.add_child(new St.Label({ text: t.waitingData, style_class: "aiu-banner-stale" }));
       return;
     }
 
@@ -1021,16 +1363,14 @@ class AiUsageMonitorApplet extends Applet.Applet {
     const chCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card", style: "spacing: 8px;" });
     const cTop = new St.BoxLayout({ vertical: false });
     cTop.add_child(new St.Label({
-      text: `${selProv.shortName} · Restante (${this.trendWindowId})`,
+      text: t.chartTitle(selProv.shortName, this.trendWindowId),
       style_class: "aiu-provider-name",
       x_expand: true
     }));
 
     const est = selProv.raw ? selProv.raw.estimate : null;
     const statusTxt = selWin
-      ? (selWin.paceDeltaPercent >= 0
-        ? `+${Math.round(selWin.paceDeltaPercent)}% vs ideal`
-        : `${Math.round(selWin.paceDeltaPercent)}% vs ideal`)
+      ? t.vsIdeal(selWin.paceDeltaPercent >= 0 ? "+" : "", Math.round(selWin.paceDeltaPercent))
       : "—";
     const stCls = selWin ? statusKey(selWin.paceStatus, selProv.stale) : "stale";
     cTop.add_child(new St.Label({ text: statusTxt, style_class: `aiu-mono-sm aiu-kpi-${stCls}` }));
@@ -1045,33 +1385,38 @@ class AiUsageMonitorApplet extends Applet.Applet {
 
     // Crisp 3-item legend
     const leg = new St.BoxLayout({ vertical: false, style: "spacing: 12px;" });
-    leg.add_child(new St.Label({ text: "— Observado", style_class: `aiu-muted aiu-kpi-${stCls}` }));
-    leg.add_child(new St.Label({ text: "--- Ritmo ideal", style_class: "aiu-muted" }));
-    leg.add_child(new St.Label({ text: "··· Projeção [EST]", style_class: "aiu-muted" }));
+    leg.add_child(new St.Label({ text: t.legObserved, style_class: `aiu-muted aiu-kpi-${stCls}` }));
+    leg.add_child(new St.Label({ text: t.legIdeal, style_class: "aiu-muted" }));
+    leg.add_child(new St.Label({ text: t.legProjection, style_class: "aiu-muted" }));
     chCard.add_child(leg);
     this.bodyBox.add_child(chCard);
 
     // Compact summary footer (burn rate / ETA / sustainable / credits)
     const meta = new St.BoxLayout({ vertical: true, style_class: "aiu-card", style: "spacing: 4px;" });
     const rateStr = est && est.burnRatePctPerHour !== null
-      ? `Ritmo recente: ~${est.burnRatePctPerHour}%/h [EST]`
-      : `Amostras no ciclo: ${series.length} (projeção após ≥2 leituras)`;
+      ? t.recentPace(fmtDecimal(est.burnRatePctPerHour, lang))
+      : t.samplesInCycle(series.length);
     const etaStr = est && est.projectedExhaustionSecs
-      ? ` · Esgota em ~${fmtCountdown(est.projectedExhaustionSecs)}`
+      ? t.runsOutIn(fmtCountdown(est.projectedExhaustionSecs))
       : "";
     meta.add_child(new St.Label({ text: `${rateStr}${etaStr}`, style_class: "aiu-mono-sm" }));
 
-    const sustStr = est && est.sustainableDailyPct ? `Sustentável 7d: ~${est.sustainableDailyPct}%/dia` : "Sustentável 7d: —";
+    const sustStr = est && est.sustainableDailyPct
+      ? t.sustainable7d(fmtDecimal(est.sustainableDailyPct, lang))
+      : t.sustainable7dNone;
     const credStr = this.showCredits && selProv.raw && selProv.raw.credits && selProv.raw.credits.hasCredits && selProv.raw.credits.balanceNumeric !== null
-      ? ` · Créditos: ${selProv.raw.credits.balanceNumeric.toFixed(2)}`
+      ? t.credits(fmtFixed(selProv.raw.credits.balanceNumeric, 2, lang))
       : "";
     meta.add_child(new St.Label({ text: `${sustStr}${credStr}`, style_class: "aiu-muted" }));
     this.bodyBox.add_child(meta);
   }
 
   _renderTabSistema(v) {
+    const lang = this._lang();
+    const t = this._t();
+
     const densCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
-    densCard.add_child(new St.Label({ text: "Densidade na barra", style_class: "aiu-header-title" }));
+    densCard.add_child(new St.Label({ text: t.sysDensity, style_class: "aiu-header-title" }));
     const row = new St.BoxLayout({ vertical: false, style: "spacing: 6px;" });
     for (const [code, label] of [["M1-Compact", "M1"], ["M2-Standard", "M2"], ["M3-Dual", "M3 Dual"]]) {
       const btn = new St.Button({
@@ -1089,9 +1434,9 @@ class AiUsageMonitorApplet extends Applet.Applet {
     this.bodyBox.add_child(densCard);
 
     const provCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
-    provCard.add_child(new St.Label({ text: "Provedores na Barra", style_class: "aiu-header-title" }));
+    provCard.add_child(new St.Label({ text: t.sysProviders, style_class: "aiu-header-title" }));
     const pRow = new St.BoxLayout({ vertical: false, style: "spacing: 6px;" });
-    for (const [code, label] of [["all", "Todos"], ["codex", "Codex"], ["gemini", "Gemini"], ["claude", "Claude"]]) {
+    for (const [code, label] of [["all", t.sysAll], ["codex", "Codex"], ["gemini", "Gemini"], ["claude", "Claude"]]) {
       const btn = new St.Button({
         label,
         style_class: (this.panelProviders || "all") === code ? "aiu-btn-accent" : "aiu-btn",
@@ -1106,10 +1451,25 @@ class AiUsageMonitorApplet extends Applet.Applet {
     provCard.add_child(pRow);
     this.bodyBox.add_child(provCard);
 
+    const langCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
+    langCard.add_child(new St.Label({ text: t.sysLanguage, style_class: "aiu-header-title" }));
+    const lRow = new St.BoxLayout({ vertical: false, style: "spacing: 6px;" });
+    for (const [code, label] of [["en", "English"], ["pt", "Português"]]) {
+      const btn = new St.Button({
+        label,
+        style_class: lang === code ? "aiu-btn-accent" : "aiu-btn",
+        x_expand: true, reactive: true, can_focus: true
+      });
+      btn.connect("clicked", () => this._setLanguage(code));
+      lRow.add_child(btn);
+    }
+    langCard.add_child(lRow);
+    this.bodyBox.add_child(langCard);
+
     const sysCard = new St.BoxLayout({ vertical: true, style_class: "aiu-card" });
-    sysCard.add_child(new St.Label({ text: "Serviço de coleta", style_class: "aiu-header-title" }));
-    sysCard.add_child(new St.Label({ text: `Conectados: ${v.providers.map((p) => p.shortName).join(", ") || "nenhum"}`, style_class: "aiu-mono-sm" }));
-    sysCard.add_child(new St.Label({ text: `${STATE_WORDS[v.state] || "Funcionando"} · última leitura ${fmtAge(v.ageSecs)}`, style_class: "aiu-muted" }));
+    sysCard.add_child(new St.Label({ text: t.sysService, style_class: "aiu-header-title" }));
+    sysCard.add_child(new St.Label({ text: t.sysConnected(v.providers.map((p) => p.shortName).join(", ") || t.sysNone), style_class: "aiu-mono-sm" }));
+    sysCard.add_child(new St.Label({ text: t.sysLastRead(t.stateWords[v.state] || t.sysRunning, fmtAge(v.ageSecs, lang)), style_class: "aiu-muted" }));
     this.bodyBox.add_child(sysCard);
   }
 
@@ -1133,6 +1493,11 @@ class AiUsageMonitorApplet extends Applet.Applet {
       if (this._monitorSig) this._monitor.disconnect(this._monitorSig);
       this._monitor.cancel();
       this._monitor = null;
+    }
+    if (this._cfgMonitor) {
+      if (this._cfgMonitorSig) this._cfgMonitor.disconnect(this._cfgMonitorSig);
+      this._cfgMonitor.cancel();
+      this._cfgMonitor = null;
     }
     if (this.settings) {
       this.settings.finalize();

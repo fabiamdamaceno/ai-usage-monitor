@@ -43,7 +43,11 @@ const imports = {
   gi: {
     St: { BoxLayout: Box, DrawingArea: Box, Bin: Box, Button: Box, Label },
     Gio: anything(),
-    GLib: { markup_escape_text: (s) => s, DateTime: { new_from_unix_local: () => null } },
+    GLib: {
+      markup_escape_text: (s) => s,
+      DateTime: { new_from_unix_local: () => null },
+      FileTest: { EXISTS: 1 }
+    },
     Clutter: anything()
   },
   mainloop: anything(),
@@ -54,7 +58,8 @@ const imports = {
 
 const FakeDate = class extends Date { static now() { return now * 1000; } };
 const { Applet, ...helpers } = new Function(
-  "imports", "global", "Date", `${source}; return { Applet: AiUsageMonitorApplet, worstStatus };`
+  "imports", "global", "Date",
+  `${source}; return { Applet: AiUsageMonitorApplet, worstStatus, resolvePcLang, upsertEnvLang, fmtAge, fmtDecimal, fmtFixed };`
 )(imports, {}, FakeDate);
 
 function win(id, remainingPercent, paceStatus = "ok", secsLeft = 9000) {
@@ -73,18 +78,19 @@ function payload(windows, extra = {}) {
   };
 }
 
-function applet(state) {
+function applet(state, lang = "en") {
   now = NOW;
   labels = [];
   notes = [];
   return Object.assign(Object.create(Applet.prototype), {
     payload: state, notifyCritical: true, lastAlertKeys: {}, prevWindows: {},
-    panelBox: new Box(), bodyBox: new Box(), density: "M3-Dual", panelProviders: "all"
+    panelBox: new Box(), bodyBox: new Box(), density: "M3-Dual", panelProviders: "all",
+    language: lang
   });
 }
 
-const panel = (state) => { const a = applet(state); a._renderPanel(a._computeEffectiveView()); return labels; };
-const body = (state) => { const a = applet(state); a._renderTabAgora(a._computeEffectiveView()); return labels; };
+const panel = (state, lang = "en") => { const a = applet(state, lang); a._renderPanel(a._computeEffectiveView()); return labels; };
+const body = (state, lang = "en") => { const a = applet(state, lang); a._renderTabAgora(a._computeEffectiveView()); return labels; };
 
 test.beforeEach(() => { now = NOW; });
 
@@ -109,13 +115,13 @@ test("an unknown provider keeps its own name", () => {
 });
 
 test("says why a provider failed, with or without the others", () => {
-  const errorMessage = "Claude: acesso vencido ou recusado. Rode `claude auth login` no computador";
+  const errorMessage = "Claude: login expired or rejected. Run `claude auth login` on your PC";
   assert.ok(body(payload([win("5h", 50)], { errorMessage })).some((t) => t.includes("claude auth login")));
   assert.ok(body(payload([], { errorMessage, providers: [] })).some((t) => t.includes("claude auth login")));
 });
 
-function renewFiveHours(weekly) {
-  const a = applet(payload([win("5h", 5), weekly]));
+function renewFiveHours(weekly, lang = "en") {
+  const a = applet(payload([win("5h", 5), weekly]), lang);
   a._checkDesktopAlert();
   notes = [];
   now += 10000;
@@ -125,8 +131,9 @@ function renewFiveHours(weekly) {
 }
 
 test("announces a renewed 5h quota only when it can be used", () => {
-  assert.deepEqual(renewFiveHours(win("7d", 40)), ["Codex · 5h renovada (100%)"]);
-  assert.deepEqual(renewFiveHours(win("7d", 0, "exhausted")), []);
+  assert.deepEqual(renewFiveHours(win("7d", 40), "en"), ["Codex · 5h reset (100%)"]);
+  assert.deepEqual(renewFiveHours(win("7d", 40), "pt"), ["Codex · 5h renovada (100%)"]);
+  assert.deepEqual(renewFiveHours(win("7d", 0, "exhausted"), "en"), []);
 });
 
 test("alerts once even when the reset time wobbles around a 5-minute mark", () => {
@@ -140,13 +147,13 @@ test("alerts once even when the reset time wobbles around a 5-minute mark", () =
   assert.equal(notes.length, 1);
   a.payload = payload([win("5h", 10, "critical", AT_MARK + 18000)]);
   a._checkDesktopAlert();
-  assert.equal(notes.filter((n) => n.includes("em 10%")).length, 1);
+  assert.equal(notes.filter((n) => n.includes("at 10%")).length, 1);
 });
 
 test("a spent week silences 5h warnings", () => {
   const a = applet(payload([win("5h", 10, "critical"), win("7d", 0, "exhausted")]));
   a._checkDesktopAlert();
-  assert.deepEqual(notes.map((n) => n.split(" · ")[0]), ["Codex (7d) esgotada"]);
+  assert.deepEqual(notes.map((n) => n.split(" · ")[0]), ["Codex (7d) exhausted"]);
 });
 
 test("the icon follows the worst quota", () => {
@@ -157,34 +164,61 @@ test("the icon follows the worst quota", () => {
 });
 
 test("says the state in words, not only in color", () => {
-  const texts = body(payload([win("5h", 10, "critical"), win("7d", 40, "warn")]));
-  assert.ok(texts.includes("crítico") && texts.includes("atenção"));
+  const textsEn = body(payload([win("5h", 10, "critical"), win("7d", 40, "warn")]), "en");
+  assert.ok(textsEn.includes("critical") && textsEn.includes("caution"));
+  const textsPt = body(payload([win("5h", 10, "critical"), win("7d", 40, "warn")]), "pt");
+  assert.ok(textsPt.includes("crítico") && textsPt.includes("atenção"));
 });
 
 test("shows the age of the one provider that failed", () => {
   const old = { id: "openai-codex", stale: true, fetchedAt: NOW - 19620, buckets: [{ windows: [win("5h", 80, "ok", -60)] }] };
-  const texts = body(payload([], { providers: [old] }));
-  assert.ok(texts.includes("⊘ lido há 5h27m"));
-  assert.ok(texts.includes("Já renovou"));
+  const textsEn = body(payload([], { providers: [old] }), "en");
+  assert.ok(textsEn.includes("⊘ read 5h27m ago"));
+  assert.ok(textsEn.includes("Already reset"));
+  const textsPt = body(payload([], { providers: [old] }), "pt");
+  assert.ok(textsPt.includes("⊘ lido há 5h27m"));
+  assert.ok(textsPt.includes("Já renovou"));
 });
 
 test("a failed provider shows its age before turning old, and when all of them fail", () => {
   const provider = (secsAgo) => ({ id: "openai-codex", stale: secsAgo > 600, fetchedAt: NOW - secsAgo, buckets: [{ windows: [win("5h", 80)] }] });
-  assert.ok(body(payload([], { providers: [provider(540)] })).includes("⊘ lido há 9m"));
-  assert.ok(!body(payload([], { providers: [provider(60)] })).some((t) => t.includes("lido")));
+  assert.ok(body(payload([], { providers: [provider(540)] }), "en").includes("⊘ read 9m ago"));
+  assert.ok(!body(payload([], { providers: [provider(60)] }), "en").some((t) => t.includes("read")));
   const allFailed = payload([], { providers: [provider(18000)] });
   allFailed.snapshot.syncState = "offline";
-  assert.ok(body(allFailed).includes("⊘ lido há 5h0m"));
+  assert.ok(body(allFailed, "en").includes("⊘ read 5h0m ago"));
 });
 
 test("a missing login is told in plain words", () => {
   const state = payload([], { providers: [] });
   state.snapshot.syncState = "auth_expired";
-  assert.deepEqual(panel(state), ["Falta login"]);
+  assert.deepEqual(panel(state, "en"), ["Sign in needed"]);
+  assert.deepEqual(panel(state, "pt"), ["Falta login"]);
 });
 
 test("names every spent provider", () => {
   const spent = (id) => ({ id, stale: false, buckets: [{ windows: [win("5h", 100), Object.assign(win("7d", 0, "exhausted"), { isBinding: true })] }] });
   const banner = body(payload([], { providers: [spent("openai-codex"), spent("anthropic-claude")] })).find((t) => t.includes("■"));
   assert.ok(banner.includes("Codex") && banner.includes("Claude"));
+});
+
+test("fresh install defaults to English while legacy install keeps Portuguese", () => {
+  assert.equal(helpers.resolvePcLang({ settingLang: null, envLang: null, localEnvText: null, daemonEnvText: null, hasLegacyFiles: false }), "en");
+  assert.equal(helpers.resolvePcLang({ settingLang: null, envLang: null, localEnvText: null, daemonEnvText: "PATH=/usr/bin\n", hasLegacyFiles: true }), "pt");
+  assert.equal(helpers.resolvePcLang({ settingLang: null, envLang: null, localEnvText: "AI_USAGE_LANG=pt\n", daemonEnvText: "AI_USAGE_LANG=en\n", hasLegacyFiles: true }), "pt");
+  assert.equal(helpers.resolvePcLang({ settingLang: "en", envLang: null, localEnvText: "AI_USAGE_LANG=pt\n", daemonEnvText: "AI_USAGE_LANG=pt\n", hasLegacyFiles: true }), "en");
+});
+
+test("updates daemon.local.env language without dropping other settings", () => {
+  assert.equal(helpers.upsertEnvLang("AI_USAGE_POLL_SECS=60\n", "pt"), "AI_USAGE_POLL_SECS=60\nAI_USAGE_LANG=pt\n");
+  assert.equal(helpers.upsertEnvLang("AI_USAGE_POLL_SECS=60\nAI_USAGE_LANG=pt\n", "en"), "AI_USAGE_POLL_SECS=60\nAI_USAGE_LANG=en\n");
+});
+
+test("formats ages and decimals according to the chosen language", () => {
+  assert.equal(helpers.fmtAge(45, "en"), "45s ago");
+  assert.equal(helpers.fmtAge(45, "pt"), "há 45s");
+  assert.equal(helpers.fmtDecimal(14.2, "en"), "14.2");
+  assert.equal(helpers.fmtDecimal(14.2, "pt"), "14,2");
+  assert.equal(helpers.fmtFixed(25, 2, "en"), "25.00");
+  assert.equal(helpers.fmtFixed(25, 2, "pt"), "25,00");
 });

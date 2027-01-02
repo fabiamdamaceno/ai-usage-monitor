@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""AI Usage Monitor — Detached Window ('Fixar ↗') for Linux desktops.
+"""AI Usage Monitor — Detached Window for Linux desktops.
 
 Shows all connected providers (Codex, Gemini, Claude) with geometric Cairo vector icons and 40-tick high-contrast bars.
-Extra details ([EST], credits, 7d/30d history) expand on demand via 'Detalhes ▾'.
+Extra details ([EST], credits, burn-down chart) expand on demand via 'Details ▾'.
 """
 
 from __future__ import annotations
@@ -122,6 +122,134 @@ COLORS_RGB = {
     "notch": (0.392, 0.455, 0.545),       # #64748B
 }
 
+# All user-facing texts for the Linux window. English is the default; existing pre-i18n installs keep Portuguese.
+STRINGS: dict[str, dict[str, Any]] = {
+    "en": {
+        "status_words": {"warn": "caution", "critical": "critical", "exhausted": "exhausted"},
+        "state_words": {
+            "stale": "Old data",
+            "offline": "No reading",
+            "auth_expired": "Sign in needed",
+            "unconfigured": "No data",
+        },
+        "doctor_hint": "In a terminal: ~/.local/bin/ai-usage-daemon doctor",
+        "btn_top": "On top",
+        "btn_details_closed": "Details ▾",
+        "btn_details_open": "Details ▴",
+        "btn_sync": "Sync",
+        "btn_syncing": "Syncing…",
+        "sync_failed": "⊘ Sync failed · is the service running?",
+        "est_header": "PACE & CREDITS [EST]",
+        "waiting_samples": "Waiting for samples…",
+        "waiting_service": "Waiting for service…",
+        "legend": "% = left · marker = time left",
+        "no_data": "No data",
+        "no_data_yet": "Service has not sent data yet.",
+        "service_stopped": "The service stopped updating.",
+        "no_window_data": "No data for this window",
+        "ideal_pace": "Ideal pace",
+        "resets_in": "Resets in {cd}",
+        "already_reset": "Already reset",
+        "resetting": "Resetting…",
+        "updated": "Updated {age}",
+        "read_ago": "⊘ read {age}",
+        "spent_banner": "■ {name} ({wid}) exhausted · resets in {cd}",
+        "spoken_left": "{pct} left",
+        "old_data": "old data",
+        "collecting_samples": "collecting samples [EST]",
+        "sust": "sust. ~{val}%/d",
+        "credits": "credits {val}",
+    },
+    "pt": {
+        "status_words": {"warn": "atenção", "critical": "crítico", "exhausted": "esgotado"},
+        "state_words": {
+            "stale": "Desatualizado",
+            "offline": "Sem leitura",
+            "auth_expired": "Falta login",
+            "unconfigured": "Sem dados",
+        },
+        "doctor_hint": "No terminal: ~/.local/bin/ai-usage-daemon doctor",
+        "btn_top": "Topo",
+        "btn_details_closed": "Detalhes ▾",
+        "btn_details_open": "Detalhes ▴",
+        "btn_sync": "Sync",
+        "btn_syncing": "Lendo…",
+        "sync_failed": "⊘ Sync falhou · o serviço está rodando?",
+        "est_header": "RITMO & CRÉDITOS [EST]",
+        "waiting_samples": "Aguardando amostras...",
+        "waiting_service": "Aguardando o serviço…",
+        "legend": "% = o que resta · traço = tempo que falta",
+        "no_data": "Sem dados",
+        "no_data_yet": "O serviço ainda não enviou dados.",
+        "service_stopped": "O serviço parou de atualizar.",
+        "no_window_data": "Sem dados para esta janela",
+        "ideal_pace": "Ritmo ideal",
+        "resets_in": "Renova em {cd}",
+        "already_reset": "Já renovou",
+        "resetting": "Renovando…",
+        "updated": "Atualizado {age}",
+        "read_ago": "⊘ lido {age}",
+        "spent_banner": "■ {name} ({wid}) esgotado · renova em {cd}",
+        "spoken_left": "restam {pct}",
+        "old_data": "dado antigo",
+        "collecting_samples": "coletando amostras [EST]",
+        "sust": "sust. ~{val}%/d",
+        "credits": "créditos {val}",
+    },
+}
+
+# A provider read this long before the others has failed since then, even if it is not old yet
+LAGGING_SECS = 120
+
+
+def normalize_lang(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    v = raw.strip().lower()
+    if v in ("pt", "pt-br", "pt_br", "pt-pt", "pt_pt", "portuguese", "português"):
+        return "pt"
+    if v in ("en", "en-us", "en_us", "en-gb", "en_gb", "english"):
+        return "en"
+    return None
+
+
+def _read_env_lang(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    found = None
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith(("#", ";")) or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            if key.strip() != "AI_USAGE_LANG":
+                continue
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                val = val[1:-1]
+            parsed = normalize_lang(val)
+            if parsed:
+                found = parsed
+    except OSError:
+        return None
+    return found
+
+
+def detect_lang(config_dir: Path | None = None, env_lang: str | None = None) -> str:
+    """Explicit env var > daemon.local.env > daemon.env > legacy install (pt) > fresh install (en)."""
+    cfg = config_dir if config_dir is not None else (Path.home() / ".config" / "ai-usage-monitor")
+    explicit = normalize_lang(os.environ.get("AI_USAGE_LANG") if env_lang is None else env_lang)
+    if explicit:
+        return explicit
+    for name in ("daemon.local.env", "daemon.env"):
+        from_file = _read_env_lang(cfg / name)
+        if from_file:
+            return from_file
+    if (cfg / "daemon.env").exists() or (cfg / "api.token").exists():
+        return "pt"
+    return "en"
+
 
 def round_rect(cr: Any, x: float, y: float, w: float, h: float, r: float) -> None:
     rad = min(r, w / 2.0, h / 2.0)
@@ -133,28 +261,21 @@ def round_rect(cr: Any, x: float, y: float, w: float, h: float, r: float) -> Non
     cr.close_path()
 
 
-# Words for what would otherwise be told only by color
-STATUS_WORDS = {"warn": "atenção", "critical": "crítico", "exhausted": "esgotado"}
-STATE_WORDS = {
-    "stale": "Desatualizado",
-    "offline": "Sem leitura",
-    "auth_expired": "Falta login",
-    "unconfigured": "Sem dados",
-}
-DOCTOR_HINT = "No terminal: ~/.local/bin/ai-usage-daemon doctor"
-# A provider read this long before the others has failed since then, even if it is not old yet
-LAGGING_SECS = 120
-
-
 def fmt_pct(value: float) -> str:
     """Rounds halves up, like the applet and the phone; Python's round() would turn 62.5 into 62."""
     return f"{math.floor(value + 0.5)}%"
 
 
-def fmt_renewal(secs_left: int, stale: bool) -> str:
+def fmt_decimal(value: float, lang: str = "en", fixed: int | None = None) -> str:
+    text = f"{value:.{fixed}f}" if fixed is not None else str(value)
+    return text.replace(".", ",") if lang == "pt" else text
+
+
+def fmt_renewal(secs_left: int, stale: bool, lang: str = "en") -> str:
+    t = STRINGS[lang]
     if secs_left > 0:
-        return f"Renova em {fmt_countdown(secs_left)}"
-    return "Já renovou" if stale else "Renovando…"
+        return t["resets_in"].format(cd=fmt_countdown(secs_left))
+    return t["already_reset"] if stale else t["resetting"]
 
 
 def worst_status(windows: list[dict[str, Any]]) -> str:
@@ -198,13 +319,21 @@ def fmt_countdown(secs: int) -> str:
     return f"{max(1, m)}m"
 
 
-def fmt_age(secs: int) -> str:
-    if secs < 60:
-        return f"há {max(0, secs)}s"
-    m = secs // 60
+def fmt_age(secs: int, lang: str = "en") -> str:
+    s = max(0, secs)
+    if lang == "pt":
+        if s < 60:
+            return f"há {s}s"
+        m = s // 60
+        if m < 60:
+            return f"há {m}m"
+        return f"há {m // 60}h{m % 60}m"
+    if s < 60:
+        return f"{s}s ago"
+    m = s // 60
     if m < 60:
-        return f"há {m}m"
-    return f"há {m // 60}h{m % 60}m"
+        return f"{m}m ago"
+    return f"{m // 60}h{m % 60}m ago"
 
 
 def state_file_path() -> Path:
@@ -358,13 +487,14 @@ class TickBar40Widget(Gtk.DrawingArea):
 class BurnDownChartWidget(Gtk.DrawingArea):
     """SRE Burn-down Line Chart: Fixed Y (0-100%), X (Start->Reset), Steady-Burn Diagonal + [EST] Projection."""
 
-    def __init__(self) -> None:
+    def __init__(self, lang: str = "en") -> None:
         super().__init__()
         self.set_size_request(-1, 165)
         self.prov: dict[str, Any] | None = None
         self.win: dict[str, Any] | None = None
         self.series: list[dict[str, Any]] = []
         self.stale: bool = True
+        self.lang: str = lang
         self.connect("draw", self._on_draw)
 
     def update_chart(
@@ -373,17 +503,20 @@ class BurnDownChartWidget(Gtk.DrawingArea):
         win: dict[str, Any] | None,
         series: list[dict[str, Any]],
         stale: bool,
+        lang: str,
     ) -> None:
         self.prov = prov
         self.win = win
         self.series = series
         self.stale = stale
+        self.lang = lang
         self.queue_draw()
 
     def _on_draw(self, _widget: Gtk.Widget, cr: Any) -> bool:
         w = self.get_allocated_width()
         h = self.get_allocated_height()
         now = int(time.time())
+        t = STRINGS[self.lang]
 
         round_rect(cr, 0.5, 0.5, w - 1, h - 1, 8.0)
         cr.set_source_rgb(*COLORS_RGB["track_bg"])
@@ -436,7 +569,7 @@ class BurnDownChartWidget(Gtk.DrawingArea):
         if not self.win:
             cr.set_source_rgb(0.561, 0.612, 0.682)
             cr.move_to(x0 + 12, y0 + plot_h / 2)
-            cr.show_text("Sem dados para esta janela")
+            cr.show_text(t["no_window_data"])
             return False
 
         dur_secs = max(60, int(self.win.get("durationMins", 300)) * 60)
@@ -459,7 +592,7 @@ class BurnDownChartWidget(Gtk.DrawingArea):
         cr.set_font_size(9)
         cr.set_source_rgb(0.58, 0.64, 0.72)
         cr.move_to(x0 + plot_w * 0.66, to_y(42.0))
-        cr.show_text("Ritmo ideal")
+        cr.show_text(t["ideal_pace"])
 
         rem_now = float(self.win.get("remainingPercent", 0.0))
         now_x = to_x(now)
@@ -605,6 +738,8 @@ class AiUsageWindow(Gtk.Window):
                 except Exception:
                     pass
         self.api_base = os.environ.get("AI_USAGE_API_URL", "http://127.0.0.1:8787")
+        self.lang = detect_lang()
+        self._syncing = False
         self.trend_prov_kind = "codex"
         self.trend_win_id = "5h"
         self.payload: dict[str, Any] | None = None
@@ -615,6 +750,7 @@ class AiUsageWindow(Gtk.Window):
             Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
+        t = STRINGS[self.lang]
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add(root)
 
@@ -624,17 +760,17 @@ class AiUsageWindow(Gtk.Window):
         lbl_title.get_style_context().add_class("aiu-title")
         hdr.pack_start(lbl_title, True, True, 0)
 
-        self.btn_top = Gtk.ToggleButton(label="Topo")
+        self.btn_top = Gtk.ToggleButton(label=t["btn_top"])
         self.btn_top.get_style_context().add_class("aiu-btn")
         self.btn_top.connect("toggled", lambda b: self.set_keep_above(b.get_active()))
         hdr.pack_start(self.btn_top, False, False, 0)
 
-        self.btn_details = Gtk.ToggleButton(label="Detalhes ▾")
+        self.btn_details = Gtk.ToggleButton(label=t["btn_details_closed"])
         self.btn_details.get_style_context().add_class("aiu-btn")
         self.btn_details.connect("toggled", self._on_toggle_details)
         hdr.pack_start(self.btn_details, False, False, 0)
 
-        self.btn_sync = Gtk.Button(label="Sync")
+        self.btn_sync = Gtk.Button(label=t["btn_sync"])
         self.btn_sync.get_style_context().add_class("aiu-btn")
         self.btn_sync.connect("clicked", lambda _b: self._trigger_refresh())
         hdr.pack_start(self.btn_sync, False, False, 0)
@@ -661,12 +797,12 @@ class AiUsageWindow(Gtk.Window):
 
         est_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         est_card.get_style_context().add_class("aiu-card")
-        lbl_eh = Gtk.Label(label="RITMO & CRÉDITOS [EST]", xalign=0)
-        lbl_eh.get_style_context().add_class("aiu-muted")
-        self.lbl_est = Gtk.Label(label="Aguardando amostras...", xalign=0)
+        self.lbl_eh = Gtk.Label(label=t["est_header"], xalign=0)
+        self.lbl_eh.get_style_context().add_class("aiu-muted")
+        self.lbl_est = Gtk.Label(label=t["waiting_samples"], xalign=0)
         self.lbl_est.set_line_wrap(True)
         self.lbl_est.get_style_context().add_class("aiu-mono")
-        est_card.pack_start(lbl_eh, False, False, 0)
+        est_card.pack_start(self.lbl_eh, False, False, 0)
         est_card.pack_start(self.lbl_est, False, False, 0)
         self.details_box.pack_start(est_card, False, False, 0)
 
@@ -691,34 +827,49 @@ class AiUsageWindow(Gtk.Window):
             h_top.pack_start(b, False, False, 0)
         hist_card.pack_start(h_top, False, False, 0)
 
-        self.chart = BurnDownChartWidget()
+        self.chart = BurnDownChartWidget(self.lang)
         hist_card.pack_start(self.chart, True, True, 0)
         self.details_box.pack_start(hist_card, True, True, 0)
         body.pack_start(self.details_box, True, True, 0)
 
         # Minimal Footer
         foot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self.lbl_status = Gtk.Label(label="Aguardando o serviço…", xalign=0)
+        self.lbl_status = Gtk.Label(label=t["waiting_service"], xalign=0)
         self.lbl_status.get_style_context().add_class("aiu-muted")
-        lbl_leg = Gtk.Label(label="% = o que resta · traço = tempo que falta", xalign=1)
-        lbl_leg.get_style_context().add_class("aiu-muted")
+        self.lbl_leg = Gtk.Label(label=t["legend"], xalign=1)
+        self.lbl_leg.get_style_context().add_class("aiu-muted")
         foot.pack_start(self.lbl_status, True, True, 0)
-        foot.pack_start(lbl_leg, False, False, 0)
+        foot.pack_start(self.lbl_leg, False, False, 0)
         root.pack_start(foot, False, False, 0)
 
         self._setup_monitor()
         self._load_state()
         GLib.timeout_add_seconds(30, self._on_tick)
 
+    def _sync_static_labels(self) -> None:
+        t = STRINGS[self.lang]
+        self.btn_top.set_label(t["btn_top"])
+        self.btn_details.set_label(t["btn_details_open"] if self.btn_details.get_active() else t["btn_details_closed"])
+        self.btn_sync.set_label(t["btn_syncing"] if self._syncing else t["btn_sync"])
+        self.lbl_eh.set_text(t["est_header"])
+        self.lbl_leg.set_text(t["legend"])
+
+    def _refresh_lang(self) -> None:
+        new_lang = detect_lang()
+        if new_lang != self.lang:
+            self.lang = new_lang
+            self._sync_static_labels()
+
     def _on_toggle_details(self, btn: Gtk.ToggleButton) -> None:
+        t = STRINGS[self.lang]
         if btn.get_active():
-            btn.set_label("Detalhes ▴")
+            btn.set_label(t["btn_details_open"])
             self.details_box.set_no_show_all(False)
             self.details_box.show_all()
             # On a short screen they open below the fold; wait for the new height before going there
             GLib.timeout_add(200, self._scroll_to_details)
         else:
-            btn.set_label("Detalhes ▾")
+            btn.set_label(t["btn_details_closed"])
             self.details_box.hide()
             self.details_box.set_no_show_all(True)
         self._render()
@@ -754,19 +905,35 @@ class AiUsageWindow(Gtk.Window):
         self._monitor = self._gfile.monitor_file(Gio.FileMonitorFlags.NONE, None)
         self._monitor.connect("changed", lambda *_args: self._load_state())
 
+        cfg_dir = Path.home() / ".config" / "ai-usage-monitor"
+        if cfg_dir.exists():
+            self._cfg_dir = Gio.File.new_for_path(str(cfg_dir))
+            self._cfg_monitor = self._cfg_dir.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self._cfg_monitor.connect("changed", self._on_config_changed)
+
+    def _on_config_changed(self, _mon: Any, gfile: Any, _other: Any, _ev: Any) -> None:
+        name = gfile.get_basename() if gfile else ""
+        if name in ("daemon.local.env", "daemon.env"):
+            self._refresh_lang()
+            self._render()
+
     def _on_tick(self) -> bool:
+        self._refresh_lang()
         self._render()
         return True
 
     def _on_refresh_done(self, ok: bool) -> bool:
-        self.btn_sync.set_label("Sync")
+        self._syncing = False
+        t = STRINGS[self.lang]
+        self.btn_sync.set_label(t["btn_sync"])
         self.btn_sync.set_sensitive(True)
         if not ok:
-            self.lbl_status.set_text("⊘ Sync falhou · o serviço está rodando?")
+            self.lbl_status.set_text(t["sync_failed"])
         return False
 
     def _trigger_refresh(self) -> None:
-        self.btn_sync.set_label("Lendo…")
+        self._syncing = True
+        self.btn_sync.set_label(STRINGS[self.lang]["btn_syncing"])
         self.btn_sync.set_sensitive(False)
 
         def worker() -> None:
@@ -784,6 +951,7 @@ class AiUsageWindow(Gtk.Window):
         threading.Thread(target=worker, daemon=True).start()
 
     def _load_state(self) -> None:
+        self._refresh_lang()
         p = state_file_path()
         if not p.exists():
             self.payload = None
@@ -811,12 +979,13 @@ class AiUsageWindow(Gtk.Window):
         self.providers_box.pack_start(label, False, False, 0)
 
     def _render(self) -> None:
+        t = STRINGS[self.lang]
         for child in list(self.providers_box.get_children()):
             self.providers_box.remove(child)
 
         if not self.payload or not self.payload.get("snapshot"):
-            self.lbl_status.set_text("⊘ Sem dados")
-            self._add_notice(f"○ O serviço ainda não enviou dados. {DOCTOR_HINT}")
+            self.lbl_status.set_text(f"⊘ {t['no_data']}")
+            self._add_notice(f"○ {t['no_data_yet']} {t['doctor_hint']}")
             self.providers_box.show_all()
             self._fit_height()
             return
@@ -829,7 +998,9 @@ class AiUsageWindow(Gtk.Window):
         stale = state in ("stale", "offline", "auth_expired", "unconfigured")
 
         self.lbl_status.set_text(
-            f"⊘ {STATE_WORDS.get(state, state)} · {fmt_age(age)}" if stale else f"Atualizado {fmt_age(age)}"
+            f"⊘ {t['state_words'].get(state, state)} · {fmt_age(age, self.lang)}"
+            if stale
+            else t["updated"].format(age=fmt_age(age, self.lang))
         )
 
         providers = snap.get("providers", [])
@@ -840,7 +1011,7 @@ class AiUsageWindow(Gtk.Window):
             self._add_notice(f"⊘ {snap['errorMessage']}")
         # "stale" means the service itself went quiet; its own failures come with a reason
         if state == "stale":
-            self._add_notice(f"⊘ O serviço parou de atualizar. {DOCTOR_HINT}")
+            self._add_notice(f"⊘ {t['service_stopped']} {t['doctor_hint']}")
 
         for prov in providers if not stale else []:
             wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
@@ -848,13 +1019,15 @@ class AiUsageWindow(Gtk.Window):
             if spent and not prov.get("stale"):
                 left = fmt_countdown(max(0, int(spent.get("resetsAt", 0)) - now))
                 name = provider_short_name(prov.get("id", ""), prov.get("displayName", ""))
-                self._add_notice(f"■ {name} ({spent.get('id')}) esgotado · renova em {left}", "aiu-spent")
+                self._add_notice(
+                    t["spent_banner"].format(name=name, wid=spent.get("id"), cd=left),
+                    "aiu-spent",
+                )
 
         for prov in providers:
             pid = prov.get("id", "unknown")
             p_stale = stale or bool(prov.get("stale"))
             wins = prov["buckets"][0]["windows"] if prov.get("buckets") else []
-            binding = next((w for w in wins if w.get("isBinding")), wins[0] if wins else None)
             icon_rgb = COLORS_RGB["stale" if p_stale else worst_status(wins)]
 
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -869,7 +1042,7 @@ class AiUsageWindow(Gtk.Window):
             read_at = int(prov.get("fetchedAt") or 0)
             if read_at and read_at < int(snap.get("fetchedAt", 0)) - LAGGING_SECS:
                 # This provider failed before the others: the general age does not apply to it
-                own_age = Gtk.Label(label=f"⊘ lido {fmt_age(now - read_at)}", xalign=1)
+                own_age = Gtk.Label(label=t["read_ago"].format(age=fmt_age(now - read_at, self.lang)), xalign=1)
                 own_age.get_style_context().add_class("aiu-muted")
                 ph.pack_start(own_age, False, False, 0)
             card.pack_start(ph, False, False, 0)
@@ -885,10 +1058,10 @@ class AiUsageWindow(Gtk.Window):
                 lv = Gtk.Label(label=fmt_pct(rem), xalign=0)
                 lv.get_style_context().add_class("aiu-kpi")
                 lv.get_style_context().add_class(self._status_cls(st, p_stale))
-                lr = Gtk.Label(label=fmt_renewal(secs_left, p_stale), xalign=1)
+                lr = Gtk.Label(label=fmt_renewal(secs_left, p_stale, self.lang), xalign=1)
                 lr.get_style_context().add_class("aiu-reset")
                 top.pack_start(lh, False, False, 0)
-                word = None if p_stale else STATUS_WORDS.get(st)
+                word = None if p_stale else t["status_words"].get(st)
                 top.pack_start(lv, word is None, True, 0)
                 if word:
                     lw = Gtk.Label(label=word, xalign=0)
@@ -899,7 +1072,13 @@ class AiUsageWindow(Gtk.Window):
                 card.pack_start(top, False, False, 0)
 
                 bar = TickBar40Widget(rem, win.get("timeRemainingPercent"), st, p_stale)
-                spoken = [name, win.get("id", ""), f"restam {fmt_pct(rem)}", "dado antigo" if p_stale else word, fmt_renewal(secs_left, p_stale)]
+                spoken = [
+                    name,
+                    win.get("id", ""),
+                    t["spoken_left"].format(pct=fmt_pct(rem)),
+                    t["old_data"] if p_stale else word,
+                    fmt_renewal(secs_left, p_stale, self.lang),
+                ]
                 bar.get_accessible().set_name(", ".join(s for s in spoken if s))
                 card.pack_start(bar, False, False, 0)
 
@@ -909,17 +1088,17 @@ class AiUsageWindow(Gtk.Window):
             cred = prov.get("credits")
             parts = [f"{name}:"]
             if est and est.get("burnRatePctPerHour") is not None:
-                parts.append(f"~{est['burnRatePctPerHour']}%/h [EST]")
+                parts.append(f"~{fmt_decimal(est['burnRatePctPerHour'], self.lang)}%/h [EST]")
             else:
-                parts.append("coletando amostras [EST]")
+                parts.append(t["collecting_samples"])
             if est and est.get("sustainableDailyPct"):
-                parts.append(f"sust. ~{est['sustainableDailyPct']}%/d")
+                parts.append(t["sust"].format(val=fmt_decimal(est["sustainableDailyPct"], self.lang)))
             if cred and cred.get("hasCredits") and cred.get("balanceNumeric") is not None:
-                parts.append(f"créditos {cred['balanceNumeric']:.2f}")
+                parts.append(t["credits"].format(val=fmt_decimal(cred["balanceNumeric"], self.lang, fixed=2)))
             est_lines.append(" · ".join(parts))
 
         self.providers_box.show_all()
-        self.lbl_est.set_text("\n".join(est_lines) if est_lines else "Aguardando amostras...")
+        self.lbl_est.set_text("\n".join(est_lines) if est_lines else t["waiting_samples"])
 
         # Update Burn-down chart for selected provider & window
         sel_p = next((pr for pr in providers if provider_icon_kind(pr.get("id", "")) == self.trend_prov_kind), providers[0] if providers else None)
@@ -939,9 +1118,9 @@ class AiUsageWindow(Gtk.Window):
             name = provider_short_name(sel_p.get("id", ""), sel_p.get("displayName", ""))
             self.lbl_chart.set_text(f"{name} · {sel_w.get('id')}")
         else:
-            self.lbl_chart.set_text("Sem dados")
+            self.lbl_chart.set_text(t["no_data"])
         self._fit_height()
-        self.chart.update_chart(sel_p, sel_w, series, stale or bool(sel_p and sel_p.get("stale")))
+        self.chart.update_chart(sel_p, sel_w, series, stale or bool(sel_p and sel_p.get("stale")), self.lang)
 
 
 def main() -> None:

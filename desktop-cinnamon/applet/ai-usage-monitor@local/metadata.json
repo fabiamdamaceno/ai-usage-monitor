@@ -1,7 +1,7 @@
 {
   "uuid": "ai-usage-monitor@local",
   "name": "AI Usage Monitor",
-  "description": "Franquias do Codex, Gemini e Claude na barra: quanto resta, quando renova e se o ritmo está sustentável.",
+  "description": "Codex, Gemini and Claude quotas in the panel: how much is left, when they reset, and whether your pace will last.",
   "version": "1.0.0",
   "max-instances": -1,
   "multiversion": false,
