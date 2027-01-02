@@ -14,8 +14,6 @@ The number is what is **left**. The white marker is the time left until the rese
 
 <sub>3D scene of the devices I use it on. The screens are real captures from the same moment.</sub>
 
-> **The app's interface is in Portuguese only** for now, and so is the full guide. An AI assistant can walk you through it in your language.
-
 ## How it works
 
 ```text
@@ -38,7 +36,7 @@ cd ai-usage-monitor
 
 **With an AI assistant (easiest):** open Claude Code, Codex or another terminal AI in this folder and ask:
 
-> Read docs/instalar-com-ia.md and install it for me. Talk to me in English.
+> Read docs/install-with-ai.md and install it for me.
 
 **On your own**, on Linux with systemd, Rust 1.85 or newer, a C compiler, curl and at least one of the CLIs already signed in to an account with a **subscription** (API keys have no quota to show):
 
@@ -59,7 +57,7 @@ Something missing? `~/.local/bin/ai-usage-daemon doctor` tells you what.
 
 #### 2. On the phone (optional)
 
-You need a [Tailscale](https://tailscale.com/download) account, the same one on the PC and the phone, and the [Android SDK with JDK 17 to 21](docs/instalar-com-ia.md#4-celular) to build the app. One command at a time:
+You need a [Tailscale](https://tailscale.com/download) account, the same one on the PC and the phone, and the [Android SDK with JDK 17 to 21](docs/install-with-ai.md#4-phone) to build the app. One command at a time:
 
 ```bash
 scripts/setup_tailscale.sh              # publishes the service to your own devices only
@@ -67,13 +65,20 @@ scripts/install_android.sh phone        # with the phone on USB
 ~/.local/bin/ai-usage-daemon pair       # QR code that sets up the app
 ```
 
-The watch, the Raspberry Pi and common problems are in the [full guide](docs/instalar-com-ia.md) (in Portuguese).
+The watch, the Raspberry Pi and common problems are in the [full guide](docs/install-with-ai.md).
+
+### Language
+
+The interface is available in **English** (default) and **Português**. Existing installations keep Portuguese when updating.
+
+- **On the PC:** change it in the applet's **System** tab, in Cinnamon applet settings (**Language / Idioma**), or by setting `AI_USAGE_LANG=pt` (or `en`) in `~/.config/ai-usage-monitor/daemon.local.env`. The window, service and CLI commands follow the same setting.
+- **On the phone and watch:** open **Settings → Language** in the phone app. The watch follows the phone automatically.
 
 ### Update
 
 ```bash
 git pull
-scripts/install.sh                      # keeps the token, history and mirror mode
+scripts/install.sh                      # keeps the token, history, language and mirror mode
 scripts/install_android.sh phone        # if the app changed; for the watch, use watch IP:PORT
 ```
 
@@ -81,7 +86,7 @@ Do not move or delete this folder: the applet is read from here. After updating,
 
 ### Uninstall
 
-The commands are in the [guide](docs/instalar-com-ia.md#desinstalar).
+The commands are in the [guide](docs/install-with-ai.md#uninstall).
 
 ## What was tested
 

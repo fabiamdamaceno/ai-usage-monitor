@@ -14,8 +14,6 @@ El número es lo que **queda**. La marca blanca es el tiempo que falta para reno
 
 <sub>Escena 3D de los dispositivos en los que lo uso. Las pantallas son capturas reales del mismo instante.</sub>
 
-> Por ahora, **la interfaz de la app está solo en portugués**, igual que la guía completa. Un asistente de IA puede guiarte en tu idioma.
-
 ## Cómo funciona
 
 ```text
@@ -38,7 +36,7 @@ cd ai-usage-monitor
 
 **Con ayuda de una IA (lo más fácil):** abre Claude Code, Codex u otra IA de terminal en esta carpeta y pídele:
 
-> Lee docs/instalar-com-ia.md e instálalo por mí. Háblame en español.
+> Lee docs/install-with-ai.md e instálalo por mí. Háblame en español.
 
 **Por tu cuenta**, en un Linux con systemd, Rust 1.85 o posterior, un compilador de C, curl y al menos una de las CLI con sesión iniciada en una cuenta con **suscripción** (las claves de API no tienen cuota que mostrar):
 
@@ -59,7 +57,7 @@ Al final, cada proveedor que tengas contratado debe aparecer con `[ok]`. Si apar
 
 #### 2. En el celular (opcional)
 
-Necesitas una cuenta de [Tailscale](https://tailscale.com/download), la misma en el PC y en el celular, y el [Android SDK con JDK 17 a 21](docs/instalar-com-ia.md#4-celular) para compilar la app. Un comando a la vez:
+Necesitas una cuenta de [Tailscale](https://tailscale.com/download), la misma en el PC y en el celular, y el [Android SDK con JDK 17 a 21](docs/install-with-ai.md#4-phone) para compilar la app. Un comando a la vez:
 
 ```bash
 scripts/setup_tailscale.sh              # publica el servicio solo para tus dispositivos
@@ -67,13 +65,20 @@ scripts/install_android.sh phone        # con el celular conectado por USB
 ~/.local/bin/ai-usage-daemon pair       # código QR que configura la app
 ```
 
-El reloj, la Raspberry Pi y los problemas comunes están en la [guía completa](docs/instalar-com-ia.md) (en portugués).
+El reloj, la Raspberry Pi y los problemas comunes están en la [guía completa](docs/install-with-ai.md) (en inglés; también en [portugués](docs/instalar-com-ia.md)).
+
+### Idioma
+
+La interfaz está disponible en **English** (predeterminado) y **Português**. Quien actualiza una instalación anterior mantiene el portugués.
+
+- **En el PC:** cámbialo en la pestaña **System** del applet, en los ajustes del applet en Cinnamon (**Language / Idioma**) o escribiendo `AI_USAGE_LANG=pt` (o `en`) en `~/.config/ai-usage-monitor/daemon.local.env`. La ventana, el servicio y los comandos de terminal siguen el mismo ajuste.
+- **En el celular y el reloj:** abre **Settings → Language** en la app del celular. El reloj sigue al celular automáticamente.
 
 ### Actualizar
 
 ```bash
 git pull
-scripts/install.sh                      # conserva el token, el historial y el modo espejo
+scripts/install.sh                      # conserva el token, el historial, el idioma y el modo espejo
 scripts/install_android.sh phone        # si la app cambió; para el reloj, usa watch IP:PUERTO
 ```
 
@@ -81,7 +86,7 @@ No muevas ni borres esta carpeta: el applet se lee desde aquí. Después de actu
 
 ### Desinstalar
 
-Los comandos están en la [guía](docs/instalar-com-ia.md#desinstalar).
+Los comandos están en la [guía](docs/install-with-ai.md#uninstall).
 
 ## Qué se ha probado
 

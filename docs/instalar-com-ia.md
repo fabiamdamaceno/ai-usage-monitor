@@ -121,8 +121,11 @@ Crie `~/.config/ai-usage-monitor/daemon.local.env` e reinicie com `systemctl --u
 
 | Variável | Padrão | Uso |
 |---|---|---|
+| `AI_USAGE_LANG` | `en` (`pt` em atualizações) | Idioma no PC: `en` (English) ou `pt` (Português) |
 | `AI_USAGE_POLL_SECS` | `120` | Intervalo entre leituras (mínimo 30) |
 | `CODEX_BIN`, `AGY_BIN`, `CLAUDE_BIN` | detectado | Caminho de cada CLI |
+
+No celular, o idioma muda em **Ajustes → Idioma** (**Settings → Language**); o relógio acompanha sozinho.
 
 ## Desinstalar
 

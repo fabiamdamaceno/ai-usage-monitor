@@ -4,7 +4,7 @@ Para as revisões não repetirem a mesma sugestão. Só reabra com um fato novo.
 
 | Assunto | Decisão | Por quê |
 |---|---|---|
-| Interface em outros idiomas | Não por enquanto | Quatro interfaces em linguagens diferentes. A documentação já existe em inglês e espanhol |
+| Interface em outros idiomas | Inglês (padrão) e português; outros não por enquanto | Quatro interfaces em linguagens diferentes. Inglês e português cobrem o uso atual e a divulgação; manter mais idiomas multiplicaria o trabalho sem demanda comprovada |
 | APK pronto para baixar | Não por enquanto | Exige guardar e proteger uma chave de assinatura |
 | Cores, palavras de estado e regras de aviso copiadas entre applet, janela e Android | Fica | Gerar código comum custaria mais que manter as cópias, anotadas no `AGENTS.md`. Comparadas em dezembro de 2026, não tinham divergido |
 | Windows, macOS e iPhone | Não | Fora do MVP |

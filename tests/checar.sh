@@ -35,7 +35,7 @@ instalar() {
   check Bia "Rust antigo é recusado com o que fazer" "https://rustup.rs" "$out"
   out="$($LAB checar-instalar 'mv ~/.local/bin/codex ~/.local/bin/agy /tmp; echo logout > ~/.fake/claude.mode
     scripts/install.sh; mv /tmp/codex /tmp/agy ~/.local/bin; rm ~/.fake/claude.mode' 2>&1)"
-  check Bia "quem não assina um provedor sabe que pode ignorar" "ignore se não usa" "$out"
+  check Bia "quem não assina um provedor sabe que pode ignorar" "ignore if you don't use it" "$out"
   check Bia "sem login, aparece o comando exato" "claude auth login" "$out"
   check Bia "o instalador diz como ver o resultado" "ai-usage-window" "$out"
   out="$($LAB checar-instalar 'token() { tr -d "[:space:]" < ~/.config/ai-usage-monitor/api.token; }; before=$(token)
@@ -48,8 +48,8 @@ instalar() {
 outro_ambiente() {
   local out
   out="$(LAB_SEM=cinnamon $LAB --nova checar-gnome 'scripts/install.sh' 2>&1)"
-  check João "sem Cinnamon, instala e explica" "não usa o Cinnamon" "$out"
-  check João "sem Cinnamon, o serviço funciona" "[ok]    Serviço em execução" "$out"
+  check João "sem Cinnamon, instala e explica" "not Cinnamon" "$out"
+  check João "sem Cinnamon, o serviço funciona" "[ok]     Service running" "$out"
   check João "sem Cinnamon, a janela é instalada e oferecida" "/.local/bin/ai-usage-window" "$out"
   out="$($LAB checar-gnome '[ -x ~/.local/bin/ai-usage-window ] && echo tem-janela' 2>&1)"
   check João "o comando oferecido existe" "tem-janela" "$out"
@@ -59,16 +59,16 @@ celular() {
   local out
   out="$($LAB --nova checar-celular 'scripts/install.sh >/dev/null 2>&1
     echo "{\"TCP\":{\"443\":{\"HTTPS\":true}},\"Web\":{\"pc.exemplo.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3000\"}}}}}" > ~/.fake/serve.json
-    ai-usage-daemon pair; scripts/setup_tailscale.sh; scripts/setup_tailscale.sh 8443 >/dev/null; ai-usage-daemon pair | grep Servidor' 2>&1)"
-  check IA "o QR code nunca leva a outro serviço" "ainda não está publicado" "$out"
-  check IA "a porta ocupada não é tomada" "já há outro serviço publicado" "$out"
-  check IA "a porta alternativa é achada sozinha" ":8443" "$(grep Servidor: <<<"$out")"
+    ai-usage-daemon pair; scripts/setup_tailscale.sh; scripts/setup_tailscale.sh 8443 >/dev/null; ai-usage-daemon pair | grep Server:' 2>&1)"
+  check IA "o QR code nunca leva a outro serviço" "not published on Tailscale yet" "$out"
+  check IA "a porta ocupada não é tomada" "another service is already published" "$out"
+  check IA "a porta alternativa é achada sozinha" ":8443" "$(grep Server: <<<"$out")"
   out="$($LAB checar-celular 'echo "{\"Web\":{\"pc.exemplo.ts.net:443\":{\"Handlers\":{\"/blog\":{\"Proxy\":\"http://127.0.0.1:3000\"}}}}}" > ~/.fake/serve.json
     scripts/setup_tailscale.sh; echo "{\"AllowFunnel\":{\"pc.exemplo.ts.net:443\":true}}" > ~/.fake/serve.json; scripts/setup_tailscale.sh' 2>&1)"
-  check Lucas "um serviço em subendereço também ocupa a porta" "já há outro serviço publicado" "$out"
-  check Lucas "nada é publicado em porta aberta à internet" "aberta para a internet" "$out"
+  check Lucas "um serviço em subendereço também ocupa a porta" "another service is already published" "$out"
+  check Lucas "nada é publicado em porta aberta à internet" "open to the public internet" "$out"
   out="$(LAB_SEM=python3 $LAB checar-celular 'scripts/setup_tailscale.sh' 2>&1)"
-  check Lucas "sem Python, o Tailscale fica como está" "python3 não encontrado" "$out"
+  check Lucas "sem Python, o Tailscale fica como está" "python3 not found" "$out"
 }
 
 porta_ocupada() {
@@ -77,17 +77,17 @@ porta_ocupada() {
     (cd /tmp/www && exec python3 -m http.server 8787 --bind 127.0.0.1) >/dev/null 2>&1 & sleep 1
     scripts/install.sh; echo "saída $?"; ~/.local/bin/ai-usage-daemon doctor; scripts/setup_tailscale.sh; ~/.local/bin/ai-usage-daemon pair' 2>&1)"
   check IA "porta ocupada não vira instalação pronta" "saída 1" "$out"
-  check IA "a mensagem diz que é outro programa" "erro: a porta 8787 está com outro programa" "$out"
-  check IA "o doctor não confunde outro programa com o serviço" "![ok]    Serviço em execução" "$out"
-  check IA "o QR code não é gerado para outro programa" "!Servidor:" "$out"
+  check IA "a mensagem diz que é outro programa" "error: port 8787 is in use by another program" "$out"
+  check IA "o doctor não confunde outro programa com o serviço" "![ok]     Service running" "$out"
+  check IA "o QR code não é gerado para outro programa" "!Server:" "$out"
 }
 
 falhas() {
   local out
   out="$($LAB --nova checar-falhas 'scripts/install.sh >/dev/null 2>&1; own=~/.config/ai-usage-monitor/daemon.local.env
     echo "CODEX_BIN=/nao/existe" > $own; ai-usage-daemon doctor; rm $own; systemctl --user stop x; ai-usage-daemon doctor' 2>&1)"
-  check IA "o doctor vê a mesma configuração do serviço" "[falta] Codex" "$out"
-  check IA "o doctor percebe o serviço parado" "Serviço parado" "$out"
+  check IA "o doctor vê a mesma configuração do serviço" "[missing] Codex" "$out"
+  check IA "o doctor percebe o serviço parado" "Service stopped" "$out"
   out="$($LAB checar-falhas "echo broken > ~/.fake/agy.mode; systemctl --user restart x; sleep 2; $snapshot" 2>&1)"
   check Rafa "um provedor com defeito não derruba os outros" "fresh 3 Gemini:" "$out"
   out="$($LAB checar-falhas "rm -f ~/.fake/agy.mode ~/.local/share/ai-usage-monitor/history.db*; echo 1.2 > ~/.fake/agy.delay; echo 2.4 > ~/.fake/claude.delay
@@ -98,10 +98,10 @@ falhas() {
 cli_mudou() {
   local out
   out="$($LAB --nova checar-cli 'mkdir -p ~/.nvm/v22/bin; mv ~/.local/bin/codex ~/.nvm/v22/bin/; PATH=~/.nvm/v22/bin:$PATH scripts/install.sh >/dev/null 2>&1; scripts/install.sh' 2>&1)"
-  check Maria "atualizar em um terminal sem o nvm não perde a CLI" "[ok]    Codex" "$out"
+  check Maria "atualizar em um terminal sem o nvm não perde a CLI" "[ok]     Codex" "$out"
   out="$($LAB checar-cli "mv ~/.nvm/v22 ~/.nvm/v24; rm -rf /run/user/1000/ai-usage-monitor; systemctl --user restart x; sleep 2; $snapshot; ai-usage-daemon doctor" 2>&1)"
-  check Maria "CLI que mudou de pasta não some calada depois de reiniciar" "fresh 2 Codex: CLI não encontrada" "$out"
-  check Maria "o doctor diz que ela mudou de pasta" "não está mais em" "$out"
+  check Maria "CLI que mudou de pasta não some calada depois de reiniciar" "fresh 2 Codex: CLI not found" "$out"
+  check Maria "o doctor diz que ela mudou de pasta" "no longer at" "$out"
 }
 
 login() {
@@ -118,11 +118,28 @@ espelho() {
   out="$($LAB --nova checar-espelho 'scripts/install.sh --mirror "https://a.b;touch ~/invadido"; [ -e ~/invadido ] && echo EXECUTOU
     mkdir -p ~/.config/ai-usage-monitor; echo abc123 > ~/.config/ai-usage-monitor/upstream.token
     scripts/install.sh --mirror https://pi.exemplo.ts.net >/dev/null; scripts/install.sh; scripts/install.sh --local' 2>&1)"
-  check IA "endereço malicioso é recusado" "URL inválida" "$out"
+  check IA "endereço malicioso é recusado" "invalid URL" "$out"
   check IA "endereço malicioso não executa nada" "!EXECUTOU" "$out"
-  check Maria "atualizar mantém o modo espelho" "Mantendo o modo espelho" "$out"
-  check IA "servidor inalcançável não termina em Pronto" "Instalado, mas ainda sem dados" "$out"
-  check IA "--local volta a ler no PC" "[ok]    Codex" "$out"
+  check Maria "atualizar mantém o modo espelho" "Keeping mirror mode" "$out"
+  check IA "servidor inalcançável não termina em Pronto" "Installed, but no data yet" "$out"
+  check IA "--local volta a ler no PC" "[ok]     Codex" "$out"
+}
+
+idiomas() {
+  local out
+  # Instalação nova começa em inglês (mesmo com LANG=pt_BR.UTF-8 no ambiente)
+  out="$($LAB --nova checar-idioma-novo 'scripts/install.sh && grep "^AI_USAGE_LANG=" ~/.config/ai-usage-monitor/daemon.env' 2>&1)"
+  check Bia "instalação nova começa em inglês" "Done." "$out"
+  check Bia "instalação nova grava AI_USAGE_LANG=en" "AI_USAGE_LANG=en" "$out"
+  # Troca para português em daemon.local.env muda doctor e scripts
+  out="$($LAB checar-idioma-novo 'echo AI_USAGE_LANG=pt > ~/.config/ai-usage-monitor/daemon.local.env && ai-usage-daemon doctor' 2>&1)"
+  check Bia "ajuste em daemon.local.env muda o idioma para português" "[ok]    Serviço em execução" "$out"
+  # Atualização de instalação antiga (daemon.env sem AI_USAGE_LANG) mantém português
+  out="$($LAB --nova checar-idioma-antigo 'mkdir -p ~/.config/ai-usage-monitor
+    printf "PATH=%s\n" "$PATH" > ~/.config/ai-usage-monitor/daemon.env
+    scripts/install.sh && grep "^AI_USAGE_LANG=" ~/.config/ai-usage-monitor/daemon.env' 2>&1)"
+  check Maria "atualização de instalação antiga mantém português" "Pronto." "$out"
+  check Maria "atualização antiga fixa AI_USAGE_LANG=pt" "AI_USAGE_LANG=pt" "$out"
 }
 
 barra() {
@@ -131,7 +148,7 @@ barra() {
 
 # Compila uma vez só; depois, cada grupo usa a própria máquina e roda junto com os outros
 cargo build --quiet --release --locked --manifest-path daemon/Cargo.toml || exit 1
-CHECKS=(instalar outro_ambiente celular porta_ocupada falhas cli_mudou login espelho barra)
+CHECKS=(instalar outro_ambiente celular porta_ocupada falhas cli_mudou login espelho idiomas barra)
 for group in "${CHECKS[@]}"; do "$group" > "$RESULTS/$group" & done
 wait
 for group in "${CHECKS[@]}"; do echo "==> ${group//_/ }"; cat "$RESULTS/$group"; done

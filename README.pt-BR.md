@@ -67,11 +67,18 @@ scripts/install_android.sh phone        # com o celular no cabo USB
 
 Relógio, Raspberry Pi e problemas comuns estão no [guia completo](docs/instalar-com-ia.md).
 
+### Idioma
+
+A interface tem **English** (padrão em instalações novas) e **Português**. Quem atualiza uma instalação antiga continua em português.
+
+- **No PC:** troque na aba **Sistema** do applet, nos ajustes do applet no Cinnamon (**Language / Idioma**) ou com `AI_USAGE_LANG=pt` (ou `en`) em `~/.config/ai-usage-monitor/daemon.local.env`. A janela, o serviço e os comandos do terminal seguem esse ajuste. Para instalar já em português: `AI_USAGE_LANG=pt scripts/install.sh`.
+- **No celular e no relógio:** abra **Ajustes → Idioma** (**Settings → Language**) no app do celular. O relógio acompanha automaticamente.
+
 ### Atualizar
 
 ```bash
 git pull
-scripts/install.sh                      # mantém token, histórico e modo espelho
+scripts/install.sh                      # mantém token, histórico, idioma e modo espelho
 scripts/install_android.sh phone        # se o app mudou; o relógio, com watch IP:PORTA
 ```
 
@@ -105,7 +112,6 @@ Quem tem o token vê percentuais, plano e saldo de créditos, e pode pedir uma n
 - Limites semanais de um único modelo do Claude não aparecem, só o de todos os modelos.
 - Para poupar bateria, com a tela apagada o widget atualiza a cada 15 minutos ou mais. Com relógio pareado, a cada 8.
 - Alguns mostradores de relógio ignoram a cor enviada pelo app e usam a do próprio tema.
-- A interface está só em português.
 
 ## Desenvolver
 
