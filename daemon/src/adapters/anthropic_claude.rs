@@ -8,6 +8,7 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 use crate::adapters::{shorten, AdapterError};
+use crate::i18n::AuthAction;
 use crate::domain::{
     build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode,
     ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
@@ -102,7 +103,7 @@ fn is_signed_out(text: &str) -> bool {
 }
 
 fn signed_out_error() -> AdapterError {
-    AdapterError::AuthExpired("Rode `claude auth login` no computador".into())
+    AdapterError::AuthExpired(AuthAction::ClaudeLogin)
 }
 
 pub fn parse_claude_usage_json(

@@ -8,6 +8,7 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 use crate::adapters::{shorten, AdapterError};
+use crate::i18n::AuthAction;
 use crate::domain::{
     build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode,
     ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
@@ -92,9 +93,7 @@ impl AntigravityGeminiAdapter {
                 || combined.contains("not signed in")
                 || combined.contains("sign in")
             {
-                return Err(AdapterError::AuthExpired(
-                    "Rode `agy` no computador e entre na conta".into(),
-                ));
+                return Err(AdapterError::AuthExpired(AuthAction::AgyLogin));
             }
             return Err(AdapterError::Protocol(format!(
                 "agy usage exited with {}: {}",

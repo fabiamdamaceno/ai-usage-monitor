@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use tokio::sync::{watch, Notify, RwLock};
 
 use crate::domain::{evaluate_freshness, SyncState, SCHEMA_VERSION};
+use crate::i18n::Lang;
 use crate::ipc::ClientStatePayload;
 use crate::private_fs;
 use crate::storage::{DailyBar, SeriesKey, Storage};
@@ -22,6 +23,7 @@ pub struct ApiState {
     pub token: String,
     pub latest: RwLock<ClientStatePayload>,
     pub db_path: PathBuf,
+    pub config_dir: PathBuf,
     pub refresh_notify: Notify,
     /// Bumped after every finished collection, so `/v1/refresh` can wait for new data.
     collections: watch::Sender<u64>,
@@ -29,11 +31,17 @@ pub struct ApiState {
 }
 
 impl ApiState {
-    pub fn new(token: String, latest: ClientStatePayload, db_path: PathBuf) -> Self {
+    pub fn new(
+        token: String,
+        latest: ClientStatePayload,
+        db_path: PathBuf,
+        config_dir: PathBuf,
+    ) -> Self {
         Self {
             token,
             latest: RwLock::new(latest),
             db_path,
+            config_dir,
             refresh_notify: Notify::new(),
             collections: watch::Sender::new(0),
             last_collection: Mutex::new(None),
@@ -156,8 +164,10 @@ async fn get_history(
         window_id: "7d",
     };
     let now = chrono::Utc::now().timestamp();
+    let fallback = std::env::var("AI_USAGE_LANG").ok();
+    let lang = Lang::from_config_dir(Some(&state.config_dir), fallback.as_deref());
     let bars = Storage::open(&state.db_path)
-        .and_then(|db| db.daily_history(key, days, now))
+        .and_then(|db| db.daily_history(key, days, now, lang))
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(bars))
 }

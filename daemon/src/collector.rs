@@ -17,6 +17,7 @@ use crate::config::Config;
 use crate::domain::{
     evaluate_freshness, ProviderQuotaSnapshot, QuotaSnapshot, SyncState, SCHEMA_VERSION,
 };
+use crate::i18n::{self, Lang};
 use crate::ipc::{write_atomic_state, ClientStatePayload};
 use crate::storage::{HistorySummary, SeriesKey, Storage};
 use crate::upstream::UpstreamClient;
@@ -79,6 +80,7 @@ enum Source {
 
 pub struct Collector {
     source: Source,
+    config_dir: PathBuf,
     db_path: PathBuf,
     state_path: PathBuf,
     last_prune_day: AtomicI64,
@@ -91,6 +93,7 @@ impl Collector {
                 Some(client) => Source::Upstream(client.clone()),
                 None => Source::Local(LocalProviders::new(cfg)),
             },
+            config_dir: cfg.config_dir.clone(),
             db_path: cfg.db_path.clone(),
             state_path: cfg.state_path.clone(),
             last_prune_day: AtomicI64::new(0),
@@ -103,18 +106,29 @@ impl Collector {
         previous: Option<&ClientStatePayload>,
         manual: bool,
     ) -> ClientStatePayload {
+        let fallback = std::env::var("AI_USAGE_LANG").ok();
+        let lang = Lang::from_config_dir(Some(&self.config_dir), fallback.as_deref());
+        self.collect_with_lang(previous, manual, lang).await
+    }
+
+    pub async fn collect_with_lang(
+        &self,
+        previous: Option<&ClientStatePayload>,
+        manual: bool,
+        lang: Lang,
+    ) -> ClientStatePayload {
         let payload = match &self.source {
             Source::Local(providers) => {
                 let started = Utc::now().timestamp();
                 let readings = providers.read_all(manual).await;
                 let now = Utc::now().timestamp();
-                let merged = merge_readings(readings, previous, now);
+                let merged = merge_readings(readings, previous, now, lang);
                 match merged.failure {
                     Some(state) => degraded(previous, state, merged.errors, now),
-                    None => self.enrich(merged, started, now),
+                    None => self.enrich(merged, started, now, lang),
                 }
             }
-            Source::Upstream(client) => mirror(client, previous, manual).await,
+            Source::Upstream(client) => mirror(client, previous, manual, lang).await,
         };
         if let Err(e) = write_atomic_state(&self.state_path, &payload) {
             error!("failed to write atomic state.json: {e}");
@@ -123,7 +137,7 @@ impl Collector {
     }
 
     /// Adds history, estimates and chart series to fresh readings.
-    fn enrich(&self, merged: Merged, started: i64, now: i64) -> ClientStatePayload {
+    fn enrich(&self, merged: Merged, started: i64, now: i64, lang: Lang) -> ClientStatePayload {
         let mut payload = empty_payload(now, SyncState::Fresh);
         payload.snapshot.error_message = join_errors(&merged.errors);
         payload.snapshot.providers = merged.providers;
@@ -131,7 +145,7 @@ impl Collector {
         match Storage::open(&self.db_path) {
             Ok(storage) => {
                 self.prune_daily(&storage, now);
-                if let Err(e) = add_history(&storage, &mut payload, started, now) {
+                if let Err(e) = add_history(&storage, &mut payload, started, now, lang) {
                     warn!("failed to update history: {e}");
                 }
             }
@@ -161,6 +175,7 @@ fn merge_readings(
     readings: impl IntoIterator<Item = Reading>,
     previous: Option<&ClientStatePayload>,
     now: i64,
+    lang: Lang,
 ) -> Merged {
     let mut providers = Vec::new();
     let mut errors = Vec::new();
@@ -187,7 +202,7 @@ fn merge_readings(
                 }
                 warn!("{label} fetch failed: {e}");
                 only_auth_errors &= matches!(e, AdapterError::AuthExpired(_));
-                errors.push(format!("{label}: {}", e.public_message()));
+                errors.push(format!("{label}: {}", e.public_message(lang)));
                 providers.extend(kept);
             }
         }
@@ -201,7 +216,7 @@ fn merge_readings(
         Some(SyncState::Offline)
     };
     if errors.is_empty() && failure.is_some() {
-        errors.push("Nenhuma CLI de IA encontrada. Rode ~/.local/bin/ai-usage-daemon doctor no computador".into());
+        errors.push(i18n::no_cli_found(lang).into());
     }
     Merged { providers, errors, failure }
 }
@@ -228,6 +243,7 @@ fn add_history(
     payload: &mut ClientStatePayload,
     started: i64,
     now: i64,
+    lang: Lang,
 ) -> rusqlite::Result<()> {
     for (idx, provider) in payload.snapshot.providers.iter_mut().enumerate() {
         // Each CLI ends at its own second. What is older than this cycle was carried over from a
@@ -265,7 +281,7 @@ fn add_history(
                 payload.sparkline_5h =
                     storage.recent_sparkline(key(&w.id), w.resets_at, SPARKLINE_POINTS)?;
             }
-            payload.daily_7d = storage.daily_history(key("7d"), 7, now)?;
+            payload.daily_7d = storage.daily_history(key("7d"), 7, now, lang)?;
             payload.history_summary = storage.history_summary(key("7d"), now)?;
         }
         provider.estimate = Some(compute_pace_estimate(&samples, primary, weekly));
@@ -277,6 +293,7 @@ async fn mirror(
     client: &UpstreamClient,
     previous: Option<&ClientStatePayload>,
     manual: bool,
+    lang: Lang,
 ) -> ClientStatePayload {
     if manual {
         if let Err(e) = client.refresh().await {
@@ -287,18 +304,17 @@ async fn mirror(
         Ok(mut payload) => {
             // Its advice, such as a login command, is meant for that machine and not for this one
             if let Some(reason) = &mut payload.snapshot.error_message {
-                reason.insert_str(0, "No servidor · ");
+                reason.insert_str(0, i18n::on_server_prefix(lang));
             }
             payload
         }
         Err(e) => {
             warn!("upstream fetch failed: {e}");
             let (state, reason) = match e {
-                AdapterError::AuthExpired(what_to_do) => (SyncState::AuthExpired, what_to_do),
-                _ => (
-                    SyncState::Offline,
-                    "O servidor não respondeu. Veja se ele está ligado e no Tailscale".into(),
-                ),
+                AdapterError::AuthExpired(action) => {
+                    (SyncState::AuthExpired, action.message(lang).into())
+                }
+                _ => (SyncState::Offline, i18n::server_did_not_respond(lang).into()),
             };
             degraded(previous, state, vec![reason], Utc::now().timestamp())
         }
@@ -323,9 +339,9 @@ fn join_errors(errors: &[String]) -> Option<String> {
 }
 
 /// What clients see on the very first start, until the first reading arrives.
-pub fn first_reading_pending() -> ClientStatePayload {
+pub fn first_reading_pending(lang: Lang) -> ClientStatePayload {
     let mut payload = empty_payload(Utc::now().timestamp(), SyncState::Syncing);
-    payload.snapshot.error_message = Some("Primeira leitura em andamento".into());
+    payload.snapshot.error_message = Some(i18n::first_reading_pending(lang).into());
     payload
 }
 
@@ -349,6 +365,7 @@ fn empty_payload(now: i64, state: SyncState) -> ClientStatePayload {
 mod tests {
     use super::*;
     use crate::adapters::anthropic_claude::parse_claude_usage_json;
+    use crate::i18n::AuthAction;
 
     const READ_AT: i64 = 1_797_700_000;
 
@@ -382,7 +399,7 @@ mod tests {
     #[test]
     fn cli_that_was_never_there_is_skipped() {
         let missing = || [failing(AdapterError::BinaryNotFound("claude".into()))];
-        let merged = merge_readings(missing(), None, READ_AT);
+        let merged = merge_readings(missing(), None, READ_AT, Lang::En);
         assert!(merged.providers.is_empty());
         assert_eq!(merged.failure, Some(SyncState::Offline));
         assert!(merged.errors[0].contains("doctor"));
@@ -392,17 +409,17 @@ mod tests {
     fn cli_that_disappears_keeps_its_last_reading_for_a_day_and_says_why() {
         let payload = claude_payload();
         let missing = || [failing(AdapterError::BinaryNotFound("claude".into()))];
-        let merged = merge_readings(missing(), Some(&payload), READ_AT + 1_200);
+        let merged = merge_readings(missing(), Some(&payload), READ_AT + 1_200, Lang::En);
         assert!(merged.providers[0].stale);
         assert!(merged.errors[0].contains("install.sh"));
-        assert!(merge_readings(missing(), Some(&payload), READ_AT + 2 * DAY_SECS).providers.is_empty());
+        assert!(merge_readings(missing(), Some(&payload), READ_AT + 2 * DAY_SECS, Lang::En).providers.is_empty());
     }
 
     #[test]
     fn asks_for_login_only_when_every_failure_is_a_login() {
-        let login = || failing(AdapterError::AuthExpired("Rode `x login`".into()));
-        assert_eq!(merge_readings([login()], None, READ_AT).failure, Some(SyncState::AuthExpired));
-        let mixed = merge_readings([login(), failing(AdapterError::Timeout(30))], None, READ_AT);
+        let login = || failing(AdapterError::AuthExpired(AuthAction::ClaudeLogin));
+        assert_eq!(merge_readings([login()], None, READ_AT, Lang::En).failure, Some(SyncState::AuthExpired));
+        let mixed = merge_readings([login(), failing(AdapterError::Timeout(30))], None, READ_AT, Lang::En);
         assert_eq!(mixed.failure, Some(SyncState::Offline));
         assert_eq!(mixed.errors.len(), 2);
     }
@@ -410,8 +427,10 @@ mod tests {
     #[test]
     fn raw_cli_output_never_reaches_the_clients() {
         let secret = "GET https://x/?key=abc for ana@example.com in /home/ana";
-        let merged = merge_readings([failing(AdapterError::Protocol(secret.into()))], None, READ_AT);
-        assert_eq!(merged.errors, ["Claude: falhou ou respondeu em um formato desconhecido"]);
+        let merged_en = merge_readings([failing(AdapterError::Protocol(secret.into()))], None, READ_AT, Lang::En);
+        assert_eq!(merged_en.errors, ["Claude: failed or returned an unknown format"]);
+        let merged_pt = merge_readings([failing(AdapterError::Protocol(secret.into()))], None, READ_AT, Lang::Pt);
+        assert_eq!(merged_pt.errors, ["Claude: falhou ou respondeu em um formato desconhecido"]);
     }
 
     #[test]
@@ -428,7 +447,7 @@ mod tests {
         let st = Storage::open_in_memory().unwrap();
         let mut payload = claude_payload();
         // The other CLIs may take a few seconds more; this reading still belongs to the cycle
-        add_history(&st, &mut payload, READ_AT - 2, READ_AT + 5).unwrap();
+        add_history(&st, &mut payload, READ_AT - 2, READ_AT + 5, Lang::En).unwrap();
         assert_eq!(payload.cycle_series["anthropic-claude:5h"].len(), 1);
         assert!(payload.snapshot.providers[0].estimate.is_some());
     }
@@ -437,14 +456,14 @@ mod tests {
     fn carried_over_reading_is_not_stored_again() {
         let st = Storage::open_in_memory().unwrap();
         let mut payload = claude_payload();
-        add_history(&st, &mut payload, READ_AT + 120, READ_AT + 125).unwrap();
+        add_history(&st, &mut payload, READ_AT + 120, READ_AT + 125, Lang::En).unwrap();
         assert!(payload.cycle_series.get("anthropic-claude:5h").is_none_or(Vec::is_empty));
     }
 
     #[test]
     fn cli_that_moved_is_reported_even_without_a_previous_reading() {
         let moved = failing(AdapterError::BinaryNotFound("/home/ana/.nvm/v22/bin/claude".into()));
-        let merged = merge_readings([moved], None, READ_AT);
+        let merged = merge_readings([moved], None, READ_AT, Lang::En);
         assert!(merged.errors[0].contains("install.sh"));
     }
 }

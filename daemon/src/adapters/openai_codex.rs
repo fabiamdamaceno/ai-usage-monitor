@@ -11,6 +11,7 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 use crate::adapters::{shorten, AdapterError};
+use crate::i18n::AuthAction;
 use crate::domain::{
     build_quota_window, is_plausible_reset, mark_binding_window, window_id, AuthMode, CreditsInfo,
     ProviderQuotaSnapshot, QuotaBucket, QuotaWindow,
@@ -247,7 +248,7 @@ fn is_signed_out(message: &str) -> bool {
 }
 
 fn signed_out_error() -> AdapterError {
-    AdapterError::AuthExpired("Rode `codex login` no computador".into())
+    AdapterError::AuthExpired(AuthAction::CodexLogin)
 }
 
 fn parse_responses(

@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::i18n::{self, Lang};
 use crate::upstream::UpstreamClient;
 
 const DEFAULT_BIND: &str = "127.0.0.1:8787";
@@ -15,6 +16,7 @@ pub struct Config {
     pub agy_bin: PathBuf,
     pub claude_bin: PathBuf,
     pub claude_work_dir: PathBuf,
+    pub config_dir: PathBuf,
     pub db_path: PathBuf,
     pub token_path: PathBuf,
     pub state_path: PathBuf,
@@ -25,10 +27,10 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env() -> Result<Self, String> {
+    pub fn from_env(lang: Lang) -> Result<Self, String> {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
-            .map_err(|_| "HOME não está definido".to_string())?;
+            .map_err(|_| i18n::home_not_set(lang).to_string())?;
         let data_dir = home.join(".local/share/ai-usage-monitor");
         let config_dir = home.join(".config/ai-usage-monitor");
 
@@ -36,7 +38,7 @@ impl Config {
         let poll_secs = match env_text("AI_USAGE_POLL_SECS") {
             Some(raw) => raw
                 .parse::<u64>()
-                .map_err(|_| format!("AI_USAGE_POLL_SECS inválido: {raw}"))?
+                .map_err(|_| i18n::invalid_poll_secs(lang, &raw))?
                 .max(MIN_POLL_SECS),
             None => DEFAULT_POLL_SECS,
         };
@@ -44,7 +46,7 @@ impl Config {
             Some(url) => {
                 let token_path = env_path("AI_USAGE_UPSTREAM_TOKEN_PATH")
                     .unwrap_or_else(|| config_dir.join("upstream.token"));
-                Some(UpstreamClient::from_token_file(&url, &token_path)?)
+                Some(UpstreamClient::from_token_file(&url, &token_path, lang)?)
             }
             None => None,
         };
@@ -68,16 +70,23 @@ impl Config {
             db_path: env_path("AI_USAGE_DB_PATH").unwrap_or_else(|| data_dir.join("history.db")),
             token_path: env_path("AI_USAGE_TOKEN_PATH")
                 .unwrap_or_else(|| config_dir.join("api.token")),
+            config_dir,
             // Never a shared directory such as /tmp: the desktop clients read the same location
             state_path: env_path("XDG_RUNTIME_DIR")
                 .unwrap_or_else(|| home.join(".cache"))
                 .join("ai-usage-monitor/state.json"),
             bind_addr: bind
                 .parse()
-                .map_err(|_| format!("AI_USAGE_BIND inválido: {bind}"))?,
+                .map_err(|_| i18n::invalid_bind(lang, &bind))?,
             poll_interval: Duration::from_secs(poll_secs),
             upstream,
         })
+    }
+
+    /// Reads the active language for the running service (picks up edits to `daemon.local.env`).
+    pub fn service_lang(&self) -> Lang {
+        let fallback = env_text("AI_USAGE_LANG");
+        Lang::from_config_dir(Some(&self.config_dir), fallback.as_deref())
     }
 }
 
@@ -93,7 +102,7 @@ pub fn load_service_env() {
     }
 }
 
-fn parse_env(text: &str) -> Vec<(&str, &str)> {
+pub(crate) fn parse_env(text: &str) -> Vec<(&str, &str)> {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.starts_with(['#', ';']))

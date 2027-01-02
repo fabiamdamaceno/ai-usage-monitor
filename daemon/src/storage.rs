@@ -5,6 +5,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::ProviderQuotaSnapshot;
+use crate::i18n::{self, Lang};
 use crate::private_fs;
 
 const RETENTION_DAYS: i64 = 90;
@@ -237,6 +238,7 @@ impl Storage {
         key: SeriesKey,
         days: i64,
         now_epoch: i64,
+        lang: Lang,
     ) -> rusqlite::Result<Vec<DailyBar>> {
         let cutoff = now_epoch - days * 86_400;
         let mut stmt = self.conn.prepare(
@@ -253,7 +255,7 @@ impl Storage {
             |r| {
                 let date: String = r.get(0)?;
                 Ok(DailyBar {
-                    label: short_weekday_pt(&date),
+                    label: short_weekday(&date, lang),
                     date,
                     peak_used_percent: round1(r.get(1)?),
                     is_estimate: false,
@@ -268,7 +270,7 @@ impl Storage {
         key: SeriesKey,
         now_epoch: i64,
     ) -> rusqlite::Result<HistorySummary> {
-        let bars = self.daily_history(key, 28, now_epoch)?;
+        let bars = self.daily_history(key, 28, now_epoch, Lang::En)?;
         let total: f64 = bars.iter().map(|b| b.peak_used_percent).sum();
         let avg_daily_4w_pct = (!bars.is_empty()).then(|| round1(total / bars.len() as f64));
 
@@ -302,17 +304,9 @@ fn round1(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
-fn short_weekday_pt(iso_date: &str) -> String {
+fn short_weekday(iso_date: &str, lang: Lang) -> String {
     chrono::NaiveDate::parse_from_str(iso_date, "%Y-%m-%d")
-        .map(|d| match d.weekday() {
-            chrono::Weekday::Mon => "Seg",
-            chrono::Weekday::Tue => "Ter",
-            chrono::Weekday::Wed => "Qua",
-            chrono::Weekday::Thu => "Qui",
-            chrono::Weekday::Fri => "Sex",
-            chrono::Weekday::Sat => "Sáb",
-            chrono::Weekday::Sun => "Dom",
-        })
+        .map(|d| i18n::short_weekday(d.weekday(), lang))
         .unwrap_or("—")
         .to_string()
 }
@@ -373,9 +367,12 @@ mod tests {
         for (i, used) in [80.0, 80.0, 85.0, 2.0, 5.0].into_iter().enumerate() {
             record(&st, "codex", RESET + i as i64, used, RESET);
         }
-        let bars = st.daily_history(CODEX_5H, 7, RESET + 60).unwrap();
+        let bars = st.daily_history(CODEX_5H, 7, RESET + 60, Lang::En).unwrap();
         let total: f64 = bars.iter().map(|b| b.peak_used_percent).sum();
         assert_eq!(total, 8.0);
+        assert!(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].contains(&bars[0].label.as_str()));
+        let bars_pt = st.daily_history(CODEX_5H, 7, RESET + 60, Lang::Pt).unwrap();
+        assert!(["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].contains(&bars_pt[0].label.as_str()));
     }
 
     #[test]

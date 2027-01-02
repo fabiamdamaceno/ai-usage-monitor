@@ -12,44 +12,41 @@ use tokio::process::Command;
 use crate::adapters::AdapterError;
 use crate::collector::LocalProviders;
 use crate::config::Config;
-
-pub const HELP: &str = "\
-ai-usage-daemon — monitor das franquias do Codex, Gemini e Claude
-
-USO:
-  ai-usage-daemon              inicia o serviço
-  ai-usage-daemon doctor       testa cada CLI e mostra o que falta configurar
-  ai-usage-daemon pair [URL]   mostra o QR code que configura o app do celular
-  ai-usage-daemon --once       faz uma leitura e imprime o JSON
-  ai-usage-daemon --version
-";
+use crate::i18n::{self, Lang};
 
 /// Prints one line per check. Returns false when no quota can be read.
-pub async fn doctor(cfg: &Config) -> bool {
-    println!("API local     {}", cfg.bind_addr);
-    println!("Estado        {}", cfg.state_path.display());
-    println!("Histórico     {}", cfg.db_path.display());
+pub async fn doctor(cfg: &Config, lang: Lang) -> bool {
+    let (h_api, h_state, h_hist) = i18n::doctor_headers(lang);
+    println!("{h_api} {}", cfg.bind_addr);
+    println!("{h_state} {}", cfg.state_path.display());
+    println!("{h_hist} {}", cfg.db_path.display());
     match who_answers(cfg.bind_addr).await {
-        Answer::Us => println!("[ok]    Serviço em execução"),
+        Answer::Us => println!("{} {}", i18n::tag_ok(lang), i18n::doctor_service_running(lang)),
         Answer::Nobody => {
-            println!("[erro]  Serviço parado. Rode: systemctl --user restart ai-usage-daemon");
+            println!("{} {}", i18n::tag_error(lang), i18n::doctor_service_stopped(lang));
         }
-        Answer::Other => println!("[erro]  {}", port_taken(cfg.bind_addr)),
+        Answer::Other => {
+            println!("{} {}", i18n::tag_error(lang), i18n::port_taken(lang, cfg.bind_addr));
+        }
     }
 
     if let Some(client) = &cfg.upstream {
         return match client.fetch().await {
             Ok(p) => {
                 let n = p.snapshot.providers.len();
-                let mark = if n > 0 { "[ok]   " } else { "[erro] " };
-                println!("{mark} Servidor {}: {n} provedores", client.base_url());
+                let mark = if n > 0 { i18n::tag_ok(lang) } else { i18n::tag_error(lang) };
+                println!("{mark} {}", i18n::doctor_server_ok(lang, client.base_url(), n));
                 if let Some(reason) = p.snapshot.error_message {
                     println!("        {reason}");
                 }
                 n > 0
             }
             Err(e) => {
-                println!("[erro]  Servidor {}: {e}", client.base_url());
+                println!(
+                    "{} {}",
+                    i18n::tag_error(lang),
+                    i18n::doctor_server_err(lang, client.base_url(), &e)
+                );
                 false
             }
         };
@@ -65,25 +62,27 @@ pub async fn doctor(cfg: &Config) -> bool {
                     .first()
                     .into_iter()
                     .flat_map(|b| &b.windows)
-                    .map(|w| format!("{} {:.0}% restante", w.id, w.remaining_percent))
+                    .map(|w| i18n::doctor_window_left(lang, &w.id, w.remaining_percent))
                     .collect();
-                ("[ok]   ", windows.join(", "))
+                (i18n::tag_ok(lang), windows.join(", "))
             }
             Err(AdapterError::BinaryNotFound(bin)) => (
-                "[falta]",
+                i18n::tag_missing(lang),
                 if bin.contains('/') {
-                    format!("a CLI não está mais em {bin}. Rode scripts/install.sh de novo")
+                    i18n::doctor_cli_moved(lang, bin)
                 } else {
-                    format!("CLI não encontrada ({bin}); instale ou ignore se não usa")
+                    i18n::doctor_cli_missing(lang, bin)
                 },
             ),
-            Err(AdapterError::AuthExpired(msg)) => ("[login]", msg.clone()),
-            Err(e) => ("[erro] ", e.to_string()),
+            Err(AdapterError::AuthExpired(action)) => {
+                (i18n::tag_login(lang), action.message(lang).to_string())
+            }
+            Err(e) => (i18n::tag_error(lang), e.to_string()),
         };
         println!("{mark} {}: {detail}", reading.label);
     }
     if !any_ok {
-        println!("\nNenhuma franquia pôde ser lida. Resolva um dos itens acima e rode de novo.");
+        println!("{}", i18n::doctor_none_read(lang));
     }
     any_ok
 }
@@ -113,38 +112,32 @@ async fn who_answers(addr: SocketAddr) -> Answer {
     }
 }
 
-fn port_taken(addr: SocketAddr) -> String {
-    format!(
-        "a porta {} está com outro programa. Feche-o e rode: systemctl --user restart ai-usage-daemon",
-        addr.port()
-    )
-}
-
 /// Shows a QR code that opens the phone app with URL and token already filled in.
-pub async fn pair(url: Option<String>, token: &str, addr: SocketAddr) -> Result<(), String> {
+pub async fn pair(
+    url: Option<String>,
+    token: &str,
+    addr: SocketAddr,
+    lang: Lang,
+) -> Result<(), String> {
     match who_answers(addr).await {
         Answer::Us => {}
-        Answer::Other => return Err(port_taken(addr)),
-        Answer::Nobody => {
-            return Err("o serviço está parado. Rode: systemctl --user restart ai-usage-daemon".into())
-        }
+        Answer::Other => return Err(i18n::port_taken(lang, addr)),
+        Answer::Nobody => return Err(i18n::pair_service_stopped(lang).into()),
     }
     let url = match url {
         Some(u) => u,
-        None => published_url(&tailscale_serve_config().await, addr.port()).ok_or(
-            "este serviço ainda não está publicado no Tailscale. Rode scripts/setup_tailscale.sh \
-             na pasta do projeto ou informe o endereço: ai-usage-daemon pair https://...",
-        )?,
+        None => published_url(&tailscale_serve_config().await, addr.port())
+            .ok_or_else(|| i18n::pair_not_published(lang).to_string())?,
     };
     if !url.starts_with("https://") {
-        return Err("a URL precisa começar com https://".into());
+        return Err(i18n::pair_url_must_be_https(lang).into());
     }
     let link = setup_link(&url, token);
     let code = QrCode::new(&link).map_err(|e| e.to_string())?;
     println!("{}", code.render::<Dense1x2>().quiet_zone(true).build());
-    println!("Servidor: {url}");
-    println!("Aponte a câmera do celular (com o app já instalado) e toque em \"Salvar e testar\".");
-    println!("O código contém a senha de acesso: não fotografe nem compartilhe esta tela.");
+    for line in i18n::pair_footer(lang, &url) {
+        println!("{line}");
+    }
     Ok(())
 }
 
